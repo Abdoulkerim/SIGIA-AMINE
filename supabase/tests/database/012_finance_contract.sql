@@ -2,7 +2,7 @@
 -- Etape 15 - finance contract tests
 begin;
 
-select plan(27);
+select plan(29);
 
 select has_table('public','fee_types', 'fee_types exists');
 select has_table('public','fee_schedules', 'fee_schedules exists');
@@ -27,6 +27,8 @@ select has_index('public','expenses','ix_expenses_school_date_status', 'expense 
 select has_index('public','cash_transactions','ix_cash_transactions_account_date', 'cash transaction index exists');
 select policies_are('public','invoices', ARRAY['education_stage_boundary','invoices_select_scoped_v2'], 'invoice RLS is read-only through table API');
 select policies_are('public','payments', ARRAY['education_stage_boundary','payments_select_scoped_v2'], 'payment RLS is read-only through table API');
+select has_function('app','can_access_finance_school', array['uuid'], 'finance stage access helper exists');
+select ok((select count(*) = 6 from pg_policies where schemaname='public' and policyname='education_stage_boundary' and coalesce(qual, '') || coalesce(with_check, '') like '%can_access_finance_school%'), 'finance stage access covers both financial records and their details');
 select policies_are('public','cash_transactions', ARRAY['cash_transactions_select_scoped','education_stage_boundary'], 'cash transactions are read-only through table API');
 select policies_are('public','expenses', ARRAY['education_stage_boundary','expenses_select_scoped'], 'expenses are read-only through table API');
 select has_column('public','invoice_items','line_total', 'invoice item line total column exists');

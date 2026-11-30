@@ -45,11 +45,17 @@ export default {
         ? 'La permission « Gérer finance » est requise pour facturer.'
         : 'Une permission de consultation ou de gestion financière est requise.', 403)
 
-      const { data: students, error: studentsError } = await ctx.supabaseAdmin.from('students')
-        .select('id,student_number,first_name,last_name,status')
-        .eq('school_id', caller.school_id)
-        .order('last_name').order('first_name').limit(1000)
-      if (studentsError) return errorResponse('Impossible de charger les élèves de cette école.', 500)
+      const students: any[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data: studentPage, error: studentsError } = await ctx.supabaseAdmin.from('students')
+          .select('id,student_number,first_name,last_name,status')
+          .eq('school_id', caller.school_id)
+          .order('last_name').order('first_name').order('id')
+          .range(from, from + 999)
+        if (studentsError) return errorResponse('Impossible de charger les élèves de cette école.', 500)
+        students.push(...(studentPage ?? []))
+        if ((studentPage ?? []).length < 1000) break
+      }
       const [{ data: years, error: yearsError }, { data: parents, error: parentsError }] = await Promise.all([
         ctx.supabaseAdmin.from('school_years')
           .select('id,is_current').eq('school_id', caller.school_id).order('start_date', { ascending: false }),
@@ -69,7 +75,7 @@ export default {
         classes = classRows ?? []
         enrollments = enrollmentRows ?? []
       }
-      return Response.json({ students: students ?? [], classes, enrollments, parents: parents ?? [] })
+      return Response.json({ students, classes, enrollments, parents: parents ?? [] })
     }
 
     const { data: assignments, error: assignmentsError } = await ctx.supabaseAdmin

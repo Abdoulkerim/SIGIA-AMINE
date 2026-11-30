@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(16);
+select plan(17);
 
 select has_table('public', 'students', 'students existe');
 select has_table('public', 'student_parents', 'student_parents existe');
@@ -12,6 +12,7 @@ select has_table('public', 'documents', 'documents existe');
 select has_table('public', 'teacher_assignments', 'teacher_assignments existe');
 
 select has_function('public', 'get_student_dossier', ARRAY['uuid'], 'RPC dossier élève existe');
+select has_function('public', 'delete_student', ARRAY['uuid'], 'RPC suppression élève existe');
 
 select has_index('public', 'student_parents', 'idx_student_parents_parent_student', 'index parents -> élèves');
 select has_index('public', 'authorized_pickup_persons', 'idx_authorized_pickup_student_active', 'index personnes autorisées');

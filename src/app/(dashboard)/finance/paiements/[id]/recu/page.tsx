@@ -11,7 +11,7 @@ export default async function StudentReceiptPage({ params }: { params: Promise<{
   const { id } = await params
   const supabase = await createClient()
   const [{ data: payment }, { data: receipt }, { data: allocations }, directory] = await Promise.all([
-    supabase.from('payments').select('id,school_id,payment_number,payment_date,amount,method,reference,student_id,parent_id').eq('id', id).maybeSingle(),
+    supabase.from('payments').select('id,school_id,payment_number,payment_date,amount,method,reference,student_id,payer_parent_id').eq('id', id).maybeSingle(),
     supabase.from('receipts').select('receipt_number,issued_at').eq('payment_id', id).maybeSingle(),
     supabase.from('payment_allocations').select('amount,invoices(invoice_number),student_charges(description,fee_types(name))').eq('payment_id', id),
     loadFinanceDirectory(supabase),
@@ -19,7 +19,7 @@ export default async function StudentReceiptPage({ params }: { params: Promise<{
   if (!payment) notFound()
   const { data: school } = await supabase.from('schools').select('name,address,phone,email').eq('id', payment.school_id).maybeSingle()
   const student = directory.data?.students.find((item) => item.id === payment.student_id) ?? null
-  const parent = directory.data?.parents.find((item) => item.id === payment.parent_id) ?? null
+  const parent = directory.data?.parents.find((item) => item.id === payment.payer_parent_id) ?? null
   const [{ data: invoices }, { data: charges }] = payment.student_id ? await Promise.all([
     supabase.from('invoices').select('total,payment_allocations(amount)').eq('student_id', payment.student_id).neq('status', 'cancelled'),
     supabase.from('student_charges').select('amount_due,payment_allocations(amount)').eq('student_id', payment.student_id).neq('status', 'cancelled'),

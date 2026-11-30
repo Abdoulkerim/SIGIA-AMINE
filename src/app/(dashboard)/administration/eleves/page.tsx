@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
 import { ReportActions } from '@/components/reports/report-actions'
-import { deleteStudent } from './actions'
+import { StudentDeleteForm } from './student-delete-form'
 
 function genderLabel(gender: string | null | undefined) {
   return gender === 'male' ? 'Masculin' : gender === 'female' ? 'Féminin' : gender === 'other' ? 'Autre' : '—'
@@ -90,12 +90,12 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                     <Link className="button button-secondary" href={`/administration/eleves/${student.id}`}>Ouvrir</Link>
                     <details className="user-delete">
                       <summary>Supprimer</summary>
-                      <form action={deleteStudent} className="delete-action">
-                        <input type="hidden" name="studentId" value={student.id} />
-                        <label className="label" htmlFor={`delete-student-${student.id}`}>Confirmez en saisissant SUPPRIMER</label>
-                        <input className="input" id={`delete-student-${student.id}`} name="confirmation" pattern="SUPPRIMER" required />
-                        <button className="button button-danger" type="submit">Supprimer définitivement</button>
-                      </form>
+                      <p className="label">Cette action supprimera définitivement le dossier de {student.first_name} {student.last_name} (matricule {student.student_number}).</p>
+                      <StudentDeleteForm
+                        studentId={student.id}
+                        studentName={`${student.first_name} ${student.last_name}`}
+                        studentNumber={student.student_number}
+                      />
                     </details>
                   </td>
                 </tr>
