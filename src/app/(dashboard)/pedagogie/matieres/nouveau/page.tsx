@@ -11,7 +11,13 @@ const domains = [
   ['autre', 'Autre'],
 ]
 
-export default function NewSubjectPage() {
+export default async function NewSubjectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>
+}) {
+  const params = await searchParams
+
   return (
     <main className="page">
       <div className="page-header">
@@ -22,6 +28,7 @@ export default function NewSubjectPage() {
         <Link className="button button-secondary" href="/pedagogie/matieres">Retour</Link>
       </div>
 
+      {params.error ? <p className="error">{params.error}</p> : null}
       <p className="field-hint">Le coefficient ne se définit pas ici : il dépend de la classe. Après la création, ouvrez la matière et définissez son coefficient pour chaque classe et année scolaire.</p>
       <section className="card">
         <form action={createSubject} className="grid grid-2">

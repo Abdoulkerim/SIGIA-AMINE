@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
-import { createArabicLevel, updateArabicLevel, deleteArabicLevel, assignStudentArabic, deleteArabicProfile, recordArabicSession, createArabicEvaluation, publishArabicEvaluation } from '../tahfiz-arabe-actions'
+import { createArabicLevel, updateArabicLevel, deleteArabicLevel, assignStudentArabic, bulkAssignArabicStudents, deleteArabicProfile, recordArabicSession, createArabicEvaluation, publishArabicEvaluation, publishArabicClassAssessment } from '../tahfiz-arabe-actions'
 import { ProgressBar } from '@/components/administration/progress-bar'
 import { ArabicSessionFields } from '@/components/tahfiz-arabe/arabic-session-fields'
-import { StudentFilterSelect } from '@/components/students/student-filter-select'
+import { StudentFilterSelect, StudentMultiSelect } from '@/components/students/student-filter-select'
 import { cookies } from 'next/headers'
 
 const levelFrench: Record<string,string> = { 'الثاني الاعدادي':'Deuxième année du collège', 'الرابع الاعدادي':'Quatrième année du collège', 'الثالث الاعدادي':'Troisième année du collège', 'الأول الاعدادي':'Première année du collège', 'الثانوية':'Première année du lycée', 'الثاني الثانوي':'Deuxième année du lycée', 'الثالث الثانوي':'Troisième année du lycée', 'الأول':'Niveau 1', 'الثاني':'Niveau 2', 'الثالث':'Niveau 3', Cp1:'Cours préparatoire 1' }
@@ -33,7 +33,7 @@ function arabicTeacherLabel(profile: any, teachers: any[]) {
   return teacher ? `${teacher.last_name} ${teacher.first_name}`.trim() : null
 }
 
-export default async function ArabicPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; updated?: string; assigned?: string; session?: string; evaluation?: string; published?: string; stage?: string }> }) {
+export default async function ArabicPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; updated?: string; assigned?: string; bulkAssigned?: string; session?: string; evaluation?: string; published?: string; stage?: string }> }) {
   const query = await searchParams
   const cookieStore = await cookies()
   const persistedStage = cookieStore.get('arabic-active-stage')?.value
@@ -41,14 +41,15 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
   if (!context?.profile.school_id) return null
   const supabase = await createClient()
   const schoolId = context.profile.school_id
-  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: profiles, error: profilesError }, { data: sessions }, { data: evaluations }, { data: accessibleStageRows }] = await Promise.all([
+  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: profiles, error: profilesError }, { data: sessions }, { data: evaluations }, { data: accessibleStageRows }, { data: classAssessmentsJson, error: classAssessmentsError }] = await Promise.all([
     supabase.from('arabic_levels').select('id,code,name,name_fr,education_stage,sequence_no,is_active,description').eq('school_id',schoolId).order('sequence_no').order('name'),
     supabase.rpc('get_specialized_form_options', { p_module: 'arabic' }),
     supabase.rpc('get_specialized_staff', { p_module: 'arabic' }),
     (supabase as any).from('student_arabic').select('id,student_id,arabic_level_id,assigned_teacher_id,start_date,current_progress,status,notes,arabic_full_name,arabic_levels(code,name,name_fr,education_stage),employees(first_name,last_name)').eq('school_id',schoolId).order('updated_at',{ascending:false}),
     supabase.from('arabic_sessions').select('id,student_id,session_date,activity_type,topic,score,observation,teacher_id,attendance_status,is_published,students(first_name,last_name),employees(first_name,last_name)').eq('school_id',schoolId).order('session_date',{ascending:false}).limit(30),
-    supabase.from('arabic_evaluations').select('id,student_id,period_id,evaluation_date,title,skill_area,score,observation,evaluator_id,is_published,published_at,students(first_name,last_name),academic_periods(name)').eq('school_id',schoolId).order('evaluation_date',{ascending:false}).limit(30),
+    supabase.from('arabic_evaluations').select('id,student_id,period_id,evaluation_date,title,skill_area,score,observation,evaluator_id,is_published,published_at,class_assessment_id,students(first_name,last_name),academic_periods(name)').eq('school_id',schoolId).order('evaluation_date',{ascending:false}).limit(30),
     (supabase as any).from('user_access_stages').select('education_stage').eq('user_id',context.claims.sub).eq('school_id',schoolId),
+    (supabase as any).rpc('get_arabic_class_assessments'),
   ])
   const options = (optionsJson ?? {}) as any
   const students = Array.isArray(options.students) ? options.students : []
@@ -84,6 +85,7 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
   }
   const periods = Array.isArray(options.periods) ? options.periods : []
   const arabicSubjects = Array.isArray(options.subjects) ? options.subjects : []
+  const classAssessments = Array.isArray(classAssessmentsJson) ? classAssessmentsJson : []
   const activeLevels = (levels ?? []).filter((level: any) => level.is_active)
   const studentById = new Map((students ?? []).map((student: any) => [student.id, student]))
   const arabicProfiles = (profiles ?? []).map((profile: any) => ({ ...profile, students: studentById.get(profile.student_id) ?? null }))
@@ -113,12 +115,27 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
     return label ? <>{label.fr} / <span dir="rtl" lang="ar">{label.ar}</span></> : value
   }
   return <main className="page">
-    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Arabe</h1><p className="page-subtitle">Niveaux, parcours, séances, présence, évaluations et progression. Les domaines précis restent configurables.</p></div><Link className="button button-primary" href="/tahfiz-arabe/arabe/bulletins">Bulletins Arabe</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
+    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Arabe</h1><p className="page-subtitle">Niveaux, parcours, séances, présence, évaluations et progression. Les domaines précis restent configurables.</p></div>{isArabicManager ? <Link className="button button-primary" href="/tahfiz-arabe/arabe/evaluations/nouveau">+ Nouvelle évaluation</Link> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/arabe/bulletins">Bulletins Arabe</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
     {query.error ? <p className="error">{query.error}</p> : null}
     {optionsError ? <p className="error">Impossible de charger les listes Arabe (élèves, périodes et matières) : {optionsError.message}</p> : null}
     {staffError && !teachers.length ? <p className="error">Impossible de charger les responsables Arabe : {staffError.message}</p> : null}
+    {classAssessmentsError ? <p className="error">Impossible de charger les évaluations Arabe par classe : {classAssessmentsError.message}</p> : null}
     {profilesError ? <p className="error">Impossible de charger les élèves Arabe : {profilesError.message}</p> : null}
-    {query.created || query.updated || query.assigned || query.session || query.evaluation || query.published ? <p className="success">Opération enregistrée.</p> : null}
+    {query.created || query.updated || query.assigned || query.bulkAssigned || query.session || query.evaluation || query.published ? <p className="success">Opération enregistrée.</p> : null}
+
+    <section id="class-assessments" className="card" style={{marginTop:16, scrollMarginTop:24}}><h2>Évaluations Arabe par classe</h2>
+      {classAssessments.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Année scolaire</th><th>Période</th><th>Classe</th><th>Matière</th><th>Enseignant</th><th>Barème</th><th>Statut</th><th></th></tr></thead><tbody>
+        {classAssessments.map((assessment: any) => <tr key={assessment.id}>
+          <td>{assessment.evaluation_date}</td><td>{assessment.assessment_types?.name ?? '—'}</td><td>{assessment.school_years?.name ?? '—'}</td><td>{assessment.academic_periods?.name ?? '—'}</td>
+          <td>{assessment.classes?.name ?? '—'}</td><td>{assessment.subjects?.name ?? '—'}</td><td>{assessment.employees ? `${assessment.employees.last_name} ${assessment.employees.first_name}` : '—'}</td><td>{assessment.max_score}</td>
+          <td><span className="badge">{assessment.is_published ? 'Publiée' : 'Brouillon'}</span></td>
+          <td style={{display:'flex',gap:8}}>
+            {isArabicManager ? <Link className="button button-secondary" href={`/tahfiz-arabe/arabe/evaluations/${assessment.id}/notes`}>Saisir les notes</Link> : null}
+            {isArabicManager && !assessment.is_published && Number(assessment.grade_count) > 0 ? <form action={publishArabicClassAssessment}><input type="hidden" name="assessmentId" value={assessment.id}/><button className="button button-primary" type="submit">Publier</button></form> : null}
+          </td>
+        </tr>)}
+      </tbody></table></div> : <p className="empty">Aucune évaluation Arabe par classe pour le moment.</p>}
+    </section>
 
     <section className="grid grid-2">
       <article className="card"><h2>Créer un niveau Arabe</h2><form action={createArabicLevel} className="grid grid-2">
@@ -161,6 +178,17 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
       <button className="button button-primary" type="submit">Enregistrer le profil</button>
     </form></section>
 
+    <section className="card" style={{marginTop:16}}><h2>Affectation groupée : classe Arabe et classe scolaire</h2>
+      <p className="page-subtitle">Sélectionnez plusieurs élèves, puis affectez-leur une classe Arabe, une classe scolaire de l’année en cours, ou les deux. L’affectation à une classe exige une inscription active et le droit de gérer les inscriptions.</p>
+      <form action={bulkAssignArabicStudents} className="grid grid-3">
+        <StudentMultiSelect students={students as any[]} classes={classes} enrollments={enrollments} initialStage={selectedStage} hideStageFilter />
+        <div className="field"><label className="label">Opération</label><select className="select" name="bulkMode" defaultValue="level" required><option value="level">Affecter une classe Arabe</option><option value="class">Affecter une classe scolaire</option><option value="both">Affecter les deux classes</option></select></div>
+        <div className="field"><label className="label">Classe Arabe</label><select className="select" name="levelId"><option value="">Choisir une classe Arabe</option>{activeLevels.map((level:any)=><option key={level.id} value={level.id}>{level.code} — {level.name_fr || levelFrench[level.code] || ''}{level.name_fr || levelFrench[level.code] ? ' / ' : ''}{level.name}</option>)}</select></div>
+        <div className="field"><label className="label">Classe scolaire (année en cours)</label><select className="select" name="classId"><option value="">Choisir une classe</option>{classes.map((item:any)=><option key={item.id} value={item.id}>{item.name}{item.code ? ` (${item.code})` : ''}{item.school_year_name ? ` — ${item.school_year_name}` : ''}</option>)}</select></div>
+        <button className="button button-primary" type="submit">Appliquer aux élèves sélectionnés</button>
+      </form>
+    </section>
+
         <section className="card" style={{marginTop:16}}><h2>Profils Arabe</h2>{stageProfiles.length ? <div className="table-wrap"><table><thead><tr><th>Élève (français)</th><th>Nom écrit en arabe</th><th>Classe Arabe / المستوى</th><th>Responsable</th><th>Progression</th><th>Statut</th><th>Modification</th></tr></thead><tbody>{stageProfiles.map((p:any)=><tr key={p.id}>
         <td>{p.students?.last_name} {p.students?.first_name}</td><td dir="rtl" lang="ar">{text(p.arabic_full_name)}</td><td dir="rtl" lang="ar">{text(p.arabic_levels?.name)}{p.arabic_levels?.name_fr || levelFrench[p.arabic_levels?.code ?? ""] ? <small className="field-hint">{p.arabic_levels?.name_fr || levelFrench[p.arabic_levels?.code]}</small> : null}</td><td>{text(arabicTeacherLabel(p, teachers))}</td><td><ProgressBar value={p.current_progress} /></td><td><span className="badge">{statuses[p.status] || p.status}</span></td>
       <td><details><summary>Modifier le profil</summary><form action={assignStudentArabic} className="grid" style={{minWidth:280,marginTop:8}}>
@@ -186,7 +214,7 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
       <button className="button button-primary" type="submit">Enregistrer la séance</button>
     </form></section>
 
-    <section className="card" style={{marginTop:16}}><h2>Évaluation Arabe</h2><form action={createArabicEvaluation} className="grid grid-3">
+    <section className="card" style={{marginTop:16}}><h2>Évaluation individuelle Arabe</h2><form action={createArabicEvaluation} className="grid grid-3">
       <div className="field"><label className="label">Élève</label><select className="select" name="studentId" required><option value="">{stageProfiles.length ? 'Choisir' : 'Aucun élève Arabe disponible'}</option>{stageProfiles.map((p:any)=><option key={p.student_id} value={p.student_id}>{arabicStudentLabel(p)}</option>)}</select>{!profilesError && !stageProfiles.length ? <small className="field-hint">Créez d’abord un profil dans « Affecter / mettre à jour un élève ».</small> : null}</div>
       <div className="field"><label className="label">Période</label><select className="select" name="periodId"><option value="">Non définie</option>{periods?.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       <div className="field"><label className="label">Date</label><input className="input" name="evaluationDate" type="date" required /></div>
@@ -201,7 +229,7 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
 
     <section className="grid grid-2" style={{marginTop:16}}>
       <article className="card"><h2>Dernières séances</h2>{stageSessions.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Élève</th><th>Activité</th><th>Présence</th><th>Publication</th></tr></thead><tbody>{stageSessions.map((s:any)=><tr key={s.id}><td>{s.session_date}</td><td>{s.students?.last_name} {s.students?.first_name}</td><td>{arabicSubjectLabel(s.activity_type)}</td><td>{attendance[s.attendance_status] || s.attendance_status}</td><td>{s.is_published ? 'Publié' : 'Brouillon'}</td></tr>)}</tbody></table></div> : <p className="empty">Aucune séance.</p>}</article>
-      <article className="card"><h2>Dernières évaluations</h2>{stageEvaluations.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Élève</th><th>Titre</th><th>Domaine</th><th>Score</th><th>Publication</th><th></th></tr></thead><tbody>{stageEvaluations.map((e:any)=><tr key={e.id}><td>{e.evaluation_date}</td><td>{e.students?.last_name} {e.students?.first_name}</td><td>{e.title}</td><td>{text(e.skill_area)}</td><td>{text(e.score)}</td><td>{e.is_published ? 'Publié' : 'Brouillon'}</td><td>{!e.is_published ? <form action={publishArabicEvaluation}><input type="hidden" name="evaluationId" value={e.id}/><button className="button button-secondary" type="submit">Publier</button></form> : null}</td></tr>)}</tbody></table></div> : <p className="empty">Aucune évaluation.</p>}</article>
+      <article className="card"><h2>Dernières évaluations</h2>{stageEvaluations.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Élève</th><th>Titre</th><th>Domaine</th><th>Score</th><th>Publication</th><th></th></tr></thead><tbody>{stageEvaluations.map((e:any)=><tr key={e.id}><td>{e.evaluation_date}</td><td>{e.students?.last_name} {e.students?.first_name}</td><td>{e.title}</td><td>{text(e.skill_area)}</td><td>{text(e.score)}</td><td>{e.is_published ? 'Publié' : 'Brouillon'}</td><td>{!e.is_published && !e.class_assessment_id ? <form action={publishArabicEvaluation}><input type="hidden" name="evaluationId" value={e.id}/><button className="button button-secondary" type="submit">Publier</button></form> : null}</td></tr>)}</tbody></table></div> : <p className="empty">Aucune évaluation.</p>}</article>
     </section>
   </main>
 }

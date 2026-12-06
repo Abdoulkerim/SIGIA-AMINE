@@ -169,6 +169,120 @@ export async function publishWushuEvaluation(formData: FormData) {
   redirect('/wushu/evaluations?published=1')
 }
 
+const wushuClassAssessmentSchema = z.object({
+  schoolYearId: uuid,
+  periodId: uuid,
+  groupId: uuid,
+  skillArea: z.string().trim().min(1).max(160),
+  teacherId: uuid,
+  assessmentTypeId: uuid,
+  evaluationDate: date,
+  maxScore: z.coerce.number().finite().positive().max(999999.99),
+})
+
+export async function createWushuClassAssessment(formData: FormData) {
+  const parsed = wushuClassAssessmentSchema.safeParse({
+    schoolYearId: formData.get('schoolYearId'),
+    periodId: formData.get('periodId'),
+    groupId: formData.get('groupId'),
+    skillArea: formData.get('skillArea'),
+    teacherId: formData.get('teacherId'),
+    assessmentTypeId: formData.get('assessmentTypeId'),
+    evaluationDate: formData.get('evaluationDate'),
+    maxScore: formData.get('maxScore'),
+  })
+  const base = '/wushu/evaluations/nouveau'
+  if (!parsed.success) fail(base, 'Données d’évaluation Wushu invalides.')
+
+  const supabase = await createClient()
+  const { data, error } = await (supabase as any).rpc('create_wushu_class_assessment', {
+    p_school_year_id: parsed.data.schoolYearId,
+    p_period_id: parsed.data.periodId,
+    p_group_id: parsed.data.groupId,
+    p_skill_area: parsed.data.skillArea,
+    p_teacher_id: parsed.data.teacherId,
+    p_assessment_type_id: parsed.data.assessmentTypeId,
+    p_evaluation_date: parsed.data.evaluationDate,
+    p_max_score: parsed.data.maxScore,
+  })
+  if (error) fail(base, error.message)
+  const assessmentId = uuid.safeParse(data)
+  if (!assessmentId.success) fail(base, 'La création de l’évaluation Wushu n’a pas retourné de référence valide.')
+
+  revalidatePath('/wushu')
+  revalidatePath('/wushu/evaluations')
+  redirect(`/wushu/evaluations/${assessmentId.data}/notes?created=1`)
+}
+
+export async function saveWushuClassAssessmentGrades(formData: FormData) {
+  const assessmentId = uuid.safeParse(formData.get('assessmentId'))
+  const notesPath = assessmentId.success
+    ? `/wushu/evaluations/${assessmentId.data}/notes`
+    : '/wushu/evaluations'
+  if (!assessmentId.success) fail(notesPath, 'Évaluation Wushu invalide.')
+
+  const grades: Array<{
+    student_id: string
+    score: number
+    grade_awarded: string | null
+    observation: string | null
+  }> = []
+  for (const [key, value] of formData.entries()) {
+    const match = /^score_(.+)$/.exec(key)
+    if (!match) continue
+    const studentId = uuid.safeParse(match[1])
+    if (!studentId.success) fail(notesPath, 'Élève invalide dans la liste des notes.')
+
+    const raw = String(value).trim()
+    if (!raw) continue
+    const score = z.coerce.number().finite().min(0).max(999999.99).safeParse(raw)
+    const grade = z.string().trim().max(120).optional().safeParse(formData.get(`grade_${studentId.data}`) || undefined)
+    const observation = z.string().trim().max(2000).optional().safeParse(formData.get(`observation_${studentId.data}`) || undefined)
+    if (!score.success || !grade.success || !observation.success) {
+      fail(notesPath, 'Vérifiez les notes, grades et observations saisis.')
+    }
+
+    grades.push({
+      student_id: studentId.data,
+      score: score.data,
+      grade_awarded: grade.data ?? null,
+      observation: observation.data ?? null,
+    })
+  }
+  if (!grades.length) fail(notesPath, 'Saisissez au moins une note avant l’enregistrement.')
+
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('save_wushu_class_assessment_grades', {
+    p_assessment_id: assessmentId.data,
+    p_grades: grades,
+  })
+  if (error) fail(notesPath, error.message)
+
+  revalidatePath(notesPath)
+  revalidatePath('/wushu/evaluations')
+  revalidatePath('/wushu/bulletins')
+  revalidatePath('/wushu')
+  redirect(`${notesPath}?saved=1`)
+}
+
+export async function publishWushuClassAssessment(formData: FormData) {
+  const assessmentId = uuid.safeParse(formData.get('assessmentId'))
+  if (!assessmentId.success) fail('/wushu/evaluations', 'Évaluation Wushu invalide.')
+
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('publish_wushu_class_assessment', {
+    p_assessment_id: assessmentId.data,
+  })
+  const notesPath = `/wushu/evaluations/${assessmentId.data}/notes`
+  if (error) fail(notesPath, error.message)
+
+  revalidatePath(notesPath)
+  revalidatePath('/wushu/evaluations')
+  revalidatePath('/wushu/bulletins')
+  revalidatePath('/wushu')
+  redirect(`${notesPath}?published=1`)
+}
+
 export async function createWushuCompetition(formData: FormData) {
   const name = z.string().trim().min(1).max(200).safeParse(formData.get('name'))
   const competitionDate = date.safeParse(formData.get('competitionDate'))

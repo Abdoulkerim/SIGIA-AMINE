@@ -167,7 +167,12 @@ export async function recordPayment(formData: FormData) {
     p_payment_date: parsed.data.paymentDate, p_method: parsed.data.method, p_reference: parsed.data.reference ?? null,
     p_notes: parsed.data.notes ?? null, p_allocations: [allocation], p_cash_account_id: parsed.data.cashAccountId ?? null,
   })
-  if (error) redirect(errUrl('/finance/paiements/nouveau', error.message))
+  if (error) {
+    const message = error.message.includes('INVOICE_OVERALLOCATED')
+      ? 'Le paiement dépasse le solde restant de la facture sélectionnée.'
+      : error.message
+    redirect(errUrl('/finance/paiements/nouveau', message))
+  }
   revalidatePath('/finance'); revalidatePath('/finance/paiements'); revalidatePath('/finance/factures'); revalidatePath('/finance/impayes')
   redirect(`/finance/paiements?created=${data}`)
 }

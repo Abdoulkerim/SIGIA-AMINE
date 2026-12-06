@@ -1,28 +1,29 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
-import { createTahfizLevel, updateTahfizLevel, assignStudentTahfiz, recordTahfizSession, publishTahfizSession } from '../tahfiz-arabe-actions'
+import { createTahfizLevel, updateTahfizLevel, deleteTahfizLevel, assignStudentTahfiz, bulkAssignTahfizStudents, recordTahfizSession, publishTahfizSession, publishTahfizClassAssessment } from '../tahfiz-arabe-actions'
 import { ProgressBar } from '@/components/administration/progress-bar'
-import { StudentFilterSelect } from '@/components/students/student-filter-select'
+import { StudentFilterSelect, StudentMultiSelect } from '@/components/students/student-filter-select'
 
 const statusLabels: Record<string,string> = { active:'Actif', paused:'Suspendu', completed:'Terminé', inactive:'Inactif' }
 const attendanceLabels: Record<string,string> = { present:'Présent', absent:'Absent', late:'Retard', excused:'Excusé' }
 const sessionLabels: Record<string,string> = { new_memorization:'Nouvelle mémorisation', revision:'Révision', recitation:'Récitation', evaluation:'Évaluation' }
 function text(v: unknown) { return v === null || v === undefined || v === '' ? '—' : String(v) }
 
-export default async function TahfizPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; updated?: string; assigned?: string; session?: string; published?: string }> }) {
+export default async function TahfizPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; updated?: string; assigned?: string; bulkAssigned?: string; deletedLevel?: string; session?: string; published?: string }> }) {
   const query = await searchParams
   const context = await getCurrentUserContext()
   if (!context?.profile.school_id) return null
   const supabase = await createClient()
   const schoolId = context.profile.school_id
-  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: surahs }, { data: profiles }, { data: sessions }] = await Promise.all([
-    supabase.from('tahfiz_levels').select('id,code,name,sequence_no,is_active,description').eq('school_id', schoolId).order('sequence_no').order('name'),
+  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: surahs }, { data: profiles }, { data: sessions }, { data: classAssessmentsJson, error: classAssessmentsError }] = await Promise.all([
+    (supabase as any).from('tahfiz_levels').select('id,code,name,name_fr,sequence_no,is_active,description').eq('school_id', schoolId).order('sequence_no').order('name'),
     supabase.rpc('get_specialized_form_options', { p_module: 'tahfiz' }),
     supabase.rpc('get_specialized_staff', { p_module: 'tahfiz' }),
     supabase.from('quran_surahs').select('id,name_ar,name_fr,surah_number').order('surah_number'),
-    supabase.from('student_tahfiz').select('id,student_id,tahfiz_level_id,assigned_teacher_id,start_date,current_progress,status,notes,tahfiz_levels(name),employees(first_name,last_name)').eq('school_id', schoolId).order('updated_at', { ascending:false }).limit(100),
-    supabase.from('tahfiz_sessions').select('id,student_id,session_date,session_type,surah_id,from_verse,to_verse,score,observation,teacher_id,attendance_status,is_published,quran_surahs(name_fr,name_ar),employees(first_name,last_name)').eq('school_id', schoolId).order('session_date',{ascending:false}).limit(30),
+    (supabase as any).from('student_tahfiz').select('id,student_id,tahfiz_level_id,assigned_teacher_id,start_date,current_progress,status,notes,arabic_full_name,tahfiz_levels(name,name_fr),employees(id,first_name,last_name,status)').eq('school_id', schoolId).order('updated_at', { ascending:false }).limit(100),
+    supabase.from('tahfiz_sessions').select('id,student_id,session_date,session_type,surah_id,from_verse,to_verse,score,observation,teacher_id,attendance_status,is_published,class_assessment_id,max_score,quran_surahs(name_fr,name_ar),employees(first_name,last_name)').eq('school_id', schoolId).order('session_date',{ascending:false}).limit(30),
+    (supabase as any).rpc('get_tahfiz_class_assessments'),
   ])
   const options = (optionsJson ?? {}) as any
   const students = Array.isArray(options.students) ? options.students : []
@@ -33,27 +34,47 @@ export default async function TahfizPage({ searchParams }: { searchParams: Promi
   const tahfizSessions = (sessions ?? []).map((session: any) => ({ ...session, students: studentById.get(session.student_id) ?? null }))
   const activeLevels = (levels ?? []).filter((level: any) => level.is_active)
   const teachers = (staffJson as any[]) ?? []
+  const classAssessments = Array.isArray(classAssessmentsJson) ? classAssessmentsJson : []
+  const isTahfizManager = context.roles.some(({ code }) => code === 'tahfiz_manager' || code === 'super_admin')
   return <main className="page">
-    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Tahfiz</h1><p className="page-subtitle">Niveaux, mémorisation, révisions, récitations, évaluations et progression.</p></div><Link className="button button-primary" href="/tahfiz-arabe/tahfiz/bulletins">Bulletins Tahfiz</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
+    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Tahfiz</h1><p className="page-subtitle">Niveaux, mémorisation, révisions, récitations, évaluations et progression.</p></div>{isTahfizManager ? <Link className="button button-primary" href="/tahfiz-arabe/tahfiz/evaluations/nouveau">+ Nouvelle évaluation</Link> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/tahfiz/bulletins">Bulletins Tahfiz</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
     {query.error ? <p className="error">{query.error}</p> : null}
     {optionsError ? <p className="error">Impossible de charger les listes Tahfiz (élèves et classes) : {optionsError.message}</p> : null}
     {staffError ? <p className="error">Impossible de charger la liste des responsables Tahfiz : {staffError.message}</p> : null}
-    {query.created || query.updated || query.assigned || query.session || query.published ? <p className="success">Opération enregistrée.</p> : null}
+    {classAssessmentsError ? <p className="error">Impossible de charger les évaluations Tahfiz par classe : {classAssessmentsError.message}</p> : null}
+    {query.created || query.updated || query.assigned || query.bulkAssigned || query.deletedLevel || query.session || query.published ? <p className="success">Opération enregistrée.</p> : null}
+
+    <section id="class-assessments" className="card" style={{marginTop:16, scrollMarginTop:24}}><h2>Évaluations Tahfiz par classe</h2>
+      {classAssessments.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Année scolaire</th><th>Période</th><th>Classe</th><th>Matière / sourate</th><th>Enseignant</th><th>Barème</th><th>Statut</th><th></th></tr></thead><tbody>
+        {classAssessments.map((assessment: any) => <tr key={assessment.id}>
+          <td>{assessment.evaluation_date}</td><td>{assessment.assessment_types?.name ?? '—'}</td><td>{assessment.school_years?.name ?? '—'}</td><td>{assessment.academic_periods?.name ?? '—'}</td>
+          <td>{assessment.classes?.name ?? '—'}</td><td>{assessment.quran_surahs?.name_fr ?? '—'} <span dir="rtl" lang="ar">{assessment.quran_surahs?.name_ar}</span></td>
+          <td>{assessment.employees ? `${assessment.employees.last_name} ${assessment.employees.first_name}` : '—'}</td><td>{assessment.max_score}</td>
+          <td><span className="badge">{assessment.is_published ? 'Publiée' : 'Brouillon'}</span></td>
+          <td style={{display:'flex',gap:8}}>
+            {isTahfizManager ? <Link className="button button-secondary" href={`/tahfiz-arabe/tahfiz/evaluations/${assessment.id}/notes`}>Saisir les notes</Link> : null}
+            {isTahfizManager && !assessment.is_published && Number(assessment.grade_count) > 0 ? <form action={publishTahfizClassAssessment}><input type="hidden" name="assessmentId" value={assessment.id}/><button className="button button-primary" type="submit">Publier</button></form> : null}
+          </td>
+        </tr>)}
+      </tbody></table></div> : <p className="empty">Aucune évaluation Tahfiz par classe pour le moment.</p>}
+    </section>
 
     <section className="grid grid-2">
       <article className="card"><h2>Créer un niveau Tahfiz</h2><form action={createTahfizLevel} className="grid grid-2">
         <div className="field"><label className="label">Code</label><input className="input" name="code" required placeholder="N1" /></div>
-        <div className="field"><label className="label">Nom</label><input className="input" name="name" required placeholder="Niveau 1" /></div>
+        <div className="field"><label className="label">Classe (nom arabe)</label><input className="input" name="name" required maxLength={160} placeholder="الفصل الأول" dir="rtl" lang="ar" /></div>
+        <div className="field"><label className="label">Classe (nom français)</label><input className="input" name="frenchName" required maxLength={160} placeholder="Ex. Niveau 1" /></div>
         <div className="field"><label className="label">Ordre</label><input className="input" name="sequenceNo" type="number" min="0" defaultValue="0" /></div>
-        <div className="field"><label className="label">Description</label><input className="input" name="description" placeholder="Description facultative" /></div>
+        <div className="field"><label className="label">Description</label><input className="input" name="description" maxLength={500} placeholder="Description facultative" /></div>
         <button className="button button-primary" type="submit">Créer le niveau</button>
       </form></article>
-      <article className="card"><h2>Niveaux configurés</h2>{levels?.length ? <div className="table-wrap"><table><thead><tr><th>Code</th><th>Niveau</th><th>Ordre</th><th>État</th><th></th></tr></thead><tbody>{levels.map((l:any)=><tr key={l.id}><td>{l.code}</td><td>{l.name}</td><td>{l.sequence_no}</td><td>{l.is_active ? 'Actif' : 'Inactif'}</td><td><details><summary>Modifier</summary><form action={updateTahfizLevel} className="grid" style={{minWidth:260,marginTop:8}}><input type="hidden" name="levelId" value={l.id}/><label className="field"><span className="label">Code</span><input className="input" name="code" defaultValue={l.code} required maxLength={60}/></label><label className="field"><span className="label">Nom</span><input className="input" name="name" defaultValue={l.name} required maxLength={160}/></label><label className="field"><span className="label">Ordre</span><input className="input" name="sequenceNo" type="number" min="0" defaultValue={l.sequence_no}/></label><label className="field"><span className="label">Description</span><input className="input" name="description" defaultValue={l.description ?? ''} maxLength={500}/></label><label><input type="checkbox" name="isActive" defaultChecked={l.is_active}/> Niveau actif</label><button className="button button-primary" type="submit">Enregistrer les modifications</button></form></details></td></tr>)}</tbody></table></div> : <p className="empty">Aucun niveau Tahfiz configuré.</p>}</article>
+      <article className="card"><h2>Niveaux configurés</h2>{levels?.length ? <div className="table-wrap"><table><thead><tr><th>Code</th><th>Classe Arabe / المستوى</th><th>Classe française</th><th>Ordre</th><th>État</th><th></th></tr></thead><tbody>{levels.map((l:any)=><tr key={l.id}><td>{l.code}</td><td dir="rtl" lang="ar">{l.name}</td><td>{l.name_fr ?? '—'}</td><td>{l.sequence_no}</td><td>{l.is_active ? 'Actif' : 'Inactif'}</td><td><details><summary>Modifier</summary><form action={updateTahfizLevel} className="grid" style={{minWidth:260,marginTop:8}}><input type="hidden" name="levelId" value={l.id}/><label className="field"><span className="label">Code</span><input className="input" name="code" defaultValue={l.code} required maxLength={60}/></label><label className="field"><span className="label">Classe (nom arabe)</span><input className="input" name="name" defaultValue={l.name} required maxLength={160} dir="rtl" lang="ar"/></label><label className="field"><span className="label">Classe (nom français)</span><input className="input" name="frenchName" defaultValue={l.name_fr ?? ''} required maxLength={160}/></label><label className="field"><span className="label">Ordre</span><input className="input" name="sequenceNo" type="number" min="0" defaultValue={l.sequence_no}/></label><label className="field"><span className="label">Description</span><input className="input" name="description" defaultValue={l.description ?? ''} maxLength={500}/></label><label><input type="checkbox" name="isActive" defaultChecked={l.is_active}/> Niveau actif</label><button className="button button-primary" type="submit">Enregistrer les modifications</button></form><form action={deleteTahfizLevel} className="delete-action"><input type="hidden" name="levelId" value={l.id}/><button className="button button-danger" type="submit">Supprimer le niveau</button></form></details></td></tr>)}</tbody></table></div> : <p className="empty">Aucun niveau Tahfiz configuré.</p>}</article>
     </section>
 
     <section className="card" style={{marginTop:16}}><h2>Affecter / mettre à jour un élève</h2><p className="page-subtitle">La progression est calculée à partir des versets distincts enregistrés en nouvelle mémorisation, sur les 6 236 versets du Coran.</p><form action={assignStudentTahfiz} className="grid grid-3">
+      <div className="field" style={{gridColumn:'1 / -1'}}><label className="label">Nom complet en arabe</label><input className="input" name="arabicFullName" dir="rtl" lang="ar" maxLength={200} placeholder="الاسم الكامل" /><small>Champ facultatif ; le nom français du dossier est conservé.</small></div>
       <StudentFilterSelect students={(students ?? []) as any[]} classes={classes} enrollments={enrollments} />
-      <div className="field"><label className="label">Niveau</label><select className="select" name="levelId"><option value="">Non défini</option>{activeLevels.map((l:any)=><option key={l.id} value={l.id}>{l.code} — {l.name}</option>)}</select></div>
+      <div className="field"><label className="label">Niveau</label><select className="select" name="levelId"><option value="">Non défini</option>{activeLevels.map((l:any)=><option key={l.id} value={l.id}>{l.code} — {l.name_fr} / {l.name}</option>)}</select></div>
       <div className="field"><label className="label">Responsable</label><select className="select" name="teacherId"><option value="">Non défini</option>{teachers?.map((t:any)=><option key={t.id} value={t.id}>{t.last_name} {t.first_name} — {text(t.job_title)}</option>)}</select></div>
       <div className="field"><label className="label">Début</label><input className="input" name="startDate" type="date" /></div>
       
@@ -62,7 +83,30 @@ export default async function TahfizPage({ searchParams }: { searchParams: Promi
       <button className="button button-primary" type="submit">Enregistrer le profil</button>
     </form></section>
 
-    <section className="card" style={{marginTop:16}}><h2>Profils Tahfiz</h2>{tahfizProfiles.length ? <div className="table-wrap"><table><thead><tr><th>Élève</th><th>Niveau</th><th>Responsable</th><th>Progression</th><th>Statut</th></tr></thead><tbody>{tahfizProfiles.map((p:any)=><tr key={p.id}><td>{p.students?.last_name} {p.students?.first_name}</td><td>{text(p.tahfiz_levels?.name)}</td><td>{text(p.employees ? `${p.employees.last_name} ${p.employees.first_name}` : null)}</td><td><ProgressBar value={p.current_progress} /></td><td><span className="badge">{statusLabels[p.status] || p.status}</span></td></tr>)}</tbody></table></div> : <p className="empty">Aucun profil Tahfiz.</p>}</section>
+    <section className="card" style={{marginTop:16}}><h2>Affectation groupée : niveau spécialisé et classe scolaire</h2>
+      <p className="page-subtitle">Sélectionnez plusieurs élèves, puis affectez-leur un niveau Tahfiz, une classe scolaire de l’année en cours, ou les deux. L’affectation à une classe exige une inscription active et le droit de gérer les inscriptions.</p>
+      <form action={bulkAssignTahfizStudents} className="grid grid-3">
+        <StudentMultiSelect students={students as any[]} classes={classes} enrollments={enrollments} />
+        <div className="field"><label className="label">Opération</label><select className="select" name="bulkMode" defaultValue="level" required><option value="level">Affecter un niveau Tahfiz</option><option value="class">Affecter une classe scolaire</option><option value="both">Affecter le niveau et la classe</option></select></div>
+        <div className="field"><label className="label">Niveau Tahfiz</label><select className="select" name="levelId"><option value="">Choisir un niveau</option>{activeLevels.map((level:any)=><option key={level.id} value={level.id}>{level.code} — {level.name_fr} / {level.name}</option>)}</select></div>
+        <div className="field"><label className="label">Classe scolaire (année en cours)</label><select className="select" name="classId"><option value="">Choisir une classe</option>{classes.map((item:any)=><option key={item.id} value={item.id}>{item.name}{item.code ? ` (${item.code})` : ''}{item.school_year_name ? ` — ${item.school_year_name}` : ''}</option>)}</select></div>
+        <button className="button button-primary" type="submit">Appliquer aux élèves sélectionnés</button>
+      </form>
+    </section>
+
+    <section className="card" style={{marginTop:16}}><h2>Profils Tahfiz</h2>{tahfizProfiles.length ? <div className="table-wrap"><table><thead><tr><th>Élève</th><th>Nom en arabe</th><th>Niveau</th><th>Responsable</th><th>Progression</th><th>Statut</th><th>Modification</th></tr></thead><tbody>{tahfizProfiles.map((p:any)=><tr key={p.id}>
+      <td>{p.students?.last_name} {p.students?.first_name}</td><td dir="rtl" lang="ar">{text(p.arabic_full_name)}</td><td>{text(p.tahfiz_levels ? `${p.tahfiz_levels.name_fr} / ${p.tahfiz_levels.name}` : null)}</td><td>{text(p.employees ? `${p.employees.last_name} ${p.employees.first_name}` : null)}</td><td><ProgressBar value={p.current_progress} /></td><td><span className="badge">{statusLabels[p.status] || p.status}</span></td>
+      <td><details><summary>Modifier</summary><form action={assignStudentTahfiz} className="grid" style={{minWidth:280,marginTop:8}}>
+        <input type="hidden" name="studentId" value={p.student_id}/>
+        <label className="field"><span className="label">Nom complet en arabe</span><input className="input" name="arabicFullName" dir="rtl" lang="ar" maxLength={200} defaultValue={p.arabic_full_name ?? ''}/></label>
+        <label className="field"><span className="label">Niveau</span><select className="select" name="levelId" defaultValue={p.tahfiz_level_id ?? ''}><option value="">Non défini</option>{levels?.map((level:any)=><option key={level.id} value={level.id}>{level.code} — {level.name_fr || level.name}{level.is_active ? '' : ' (inactif)'}</option>)}</select></label>
+        <label className="field"><span className="label">Responsable</span><select className="select" name="teacherId" defaultValue={p.assigned_teacher_id ?? ''}><option value="">Non défini</option>{p.assigned_teacher_id && !teachers.some((teacher:any)=>teacher.id === p.assigned_teacher_id) ? <option value={p.assigned_teacher_id}>{p.employees ? `${p.employees.last_name} ${p.employees.first_name}` : 'Responsable actuel'} (inactif)</option> : null}{teachers.map((teacher:any)=><option key={teacher.id} value={teacher.id}>{teacher.last_name} {teacher.first_name}</option>)}</select></label>
+        <label className="field"><span className="label">Début</span><input className="input" name="startDate" type="date" defaultValue={p.start_date ?? ''}/></label>
+        <label className="field"><span className="label">Statut</span><select className="select" name="status" defaultValue={p.status}>{Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="field"><span className="label">Notes</span><textarea className="input" name="notes" rows={3} defaultValue={p.notes ?? ''}/></label>
+        <button className="button button-primary" type="submit">Enregistrer les modifications</button>
+      </form></details></td>
+    </tr>)}</tbody></table></div> : <p className="empty">Aucun profil Tahfiz.</p>}</section>
 
     <section className="card" style={{marginTop:16}}><h2>Enregistrer une séance</h2><form action={recordTahfizSession} className="grid grid-3">
       <StudentFilterSelect students={students.filter((student:any) => tahfizProfiles.some((profile:any) => profile.student_id === student.id)) as any[]} classes={classes} enrollments={enrollments} />
@@ -80,6 +124,6 @@ export default async function TahfizPage({ searchParams }: { searchParams: Promi
       <button className="button button-primary" type="submit">Enregistrer la séance</button>
     </form></section>
 
-    <section className="card" style={{marginTop:16}}><h2>Dernières séances</h2>{tahfizSessions.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Élève</th><th>Type</th><th>Sourate</th><th>Présence</th><th>Score</th><th>Publication</th><th></th></tr></thead><tbody>{tahfizSessions.map((s:any)=><tr key={s.id}><td>{s.session_date}</td><td>{s.students?.last_name} {s.students?.first_name}</td><td>{sessionLabels[s.session_type] || s.session_type}</td><td>{text(s.quran_surahs ? `${s.quran_surahs.name_fr} ${s.from_verse ? `(${s.from_verse}-${s.to_verse})` : ''}` : null)}</td><td>{attendanceLabels[s.attendance_status] || s.attendance_status}</td><td>{text(s.score)}</td><td>{s.is_published ? 'Publié' : 'Brouillon'}</td><td>{!s.is_published ? <form action={publishTahfizSession}><input type="hidden" name="sessionId" value={s.id}/><button className="button button-secondary" type="submit">Publier</button></form> : null}</td></tr>)}</tbody></table></div> : <p className="empty">Aucune séance.</p>}</section>
+    <section className="card" style={{marginTop:16}}><h2>Dernières séances</h2>{tahfizSessions.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Élève</th><th>Type</th><th>Sourate</th><th>Présence</th><th>Score</th><th>Publication</th><th></th></tr></thead><tbody>{tahfizSessions.map((s:any)=><tr key={s.id}><td>{s.session_date}</td><td>{s.students?.last_name} {s.students?.first_name}</td><td>{sessionLabels[s.session_type] || s.session_type}</td><td>{text(s.quran_surahs ? `${s.quran_surahs.name_fr} ${s.from_verse ? `(${s.from_verse}-${s.to_verse})` : ''}` : null)}</td><td>{attendanceLabels[s.attendance_status] || s.attendance_status}</td><td>{text(s.score)}</td><td>{s.is_published ? 'Publié' : 'Brouillon'}</td><td>{!s.is_published && !s.class_assessment_id ? <form action={publishTahfizSession}><input type="hidden" name="sessionId" value={s.id}/><button className="button button-secondary" type="submit">Publier</button></form> : null}</td></tr>)}</tbody></table></div> : <p className="empty">Aucune séance.</p>}</section>
   </main>
 }

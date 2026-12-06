@@ -55,3 +55,7 @@
 038 | 20261102170000_add_wushu_coach_lookup.sql | Ajoute une lecture limitée des coachs pour les formulaires Wushu.
 039 | 20261102180000_update_employee_with_teacher_role.sql | Permet à un employé d’avoir aussi un profil enseignant partagé dans tous les cycles.
 040 | 20261102190000_fix_staff_student_and_employee_creation_rls.sql | Corrige les blocages RLS des élèves par cycle et rend les dossiers employés communs à l’établissement.
+041 | 20261205170000_arabic_class_assessments.sql | Ajoute les évaluations Arabe par classe avec saisie et publication des notes.
+042 | 20261205171100_tahfiz_class_assessments.sql | Ajoute les évaluations Tahfiz par classe avec saisie et publication des notes.
+043 | 20261205181500_specialized_bulk_assignment_and_tahfiz_names.sql | Ajoute les niveaux Tahfiz bilingues, les noms arabes et les affectations groupées.
+044 | 20261205190000_wushu_class_assessments.sql | Ajoute les évaluations Wushu par groupe avec saisie et publication des notes.
