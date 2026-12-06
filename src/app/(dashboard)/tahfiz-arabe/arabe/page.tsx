@@ -41,7 +41,7 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
   if (!context?.profile.school_id) return null
   const supabase = await createClient()
   const schoolId = context.profile.school_id
-  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: profiles, error: profilesError }, { data: sessions }, { data: evaluations }, { data: accessibleStageRows }, { data: classAssessmentsJson, error: classAssessmentsError }] = await Promise.all([
+  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: profiles, error: profilesError }, { data: sessions }, { data: evaluations }, { data: accessibleStageRows }, { data: classAssessmentsJson, error: classAssessmentsError }, { data: roleAssignments }, { data: permissionOverrides }] = await Promise.all([
     supabase.from('arabic_levels').select('id,code,name,name_fr,education_stage,sequence_no,is_active,description').eq('school_id',schoolId).order('sequence_no').order('name'),
     supabase.rpc('get_specialized_form_options', { p_module: 'arabic' }),
     supabase.rpc('get_specialized_staff', { p_module: 'arabic' }),
@@ -50,6 +50,8 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
     supabase.from('arabic_evaluations').select('id,student_id,period_id,evaluation_date,title,skill_area,score,observation,evaluator_id,is_published,published_at,class_assessment_id,students(first_name,last_name),academic_periods(name)').eq('school_id',schoolId).order('evaluation_date',{ascending:false}).limit(30),
     (supabase as any).from('user_access_stages').select('education_stage').eq('user_id',context.claims.sub).eq('school_id',schoolId),
     (supabase as any).rpc('get_arabic_class_assessments'),
+    supabase.from('user_roles').select('school_id,roles(role_permissions(permissions(code)))').eq('user_id',context.profile.id).eq('is_active',true),
+    (supabase as any).from('user_permission_overrides').select('is_granted,permissions(code)').eq('user_id',context.profile.id).eq('school_id',schoolId),
   ])
   const options = (optionsJson ?? {}) as any
   const students = Array.isArray(options.students) ? options.students : []
@@ -66,6 +68,18 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
     .map((enrollment: any) => enrollment.education_stage)
     .filter((stage: unknown): stage is string => typeof stage === 'string' && Boolean(stage)))].sort() as string[]
   const isArabicManager = context.roles.some(({ code }) => code === 'arabic_manager')
+  const isSuperAdmin = context.roles.some(({ code }) => code === 'super_admin')
+  const roleCanManageArabic = (roleAssignments ?? []).some((assignment: any) =>
+    (assignment.school_id === null || assignment.school_id === schoolId)
+      && (assignment.roles?.role_permissions ?? []).some(
+        (item: any) => item.permissions?.code === 'arabic.manage',
+      ),
+  )
+  const arabicManageOverride = (permissionOverrides ?? []).find(
+    (override: any) => override.permissions?.code === 'arabic.manage',
+  )
+  const canManageArabicAssessments = isSuperAdmin
+    || (arabicManageOverride ? arabicManageOverride.is_granted : roleCanManageArabic)
   const configuredAccessibleStages = (accessibleStageRows ?? []).map((row: any) => row.education_stage)
   const availableStages = isArabicManager
     ? allAvailableStages.filter((stage) => configuredAccessibleStages.length === 0 || configuredAccessibleStages.includes(stage))
@@ -115,7 +129,7 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
     return label ? <>{label.fr} / <span dir="rtl" lang="ar">{label.ar}</span></> : value
   }
   return <main className="page">
-    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Arabe</h1><p className="page-subtitle">Niveaux, parcours, séances, présence, évaluations et progression. Les domaines précis restent configurables.</p></div>{isArabicManager ? <Link className="button button-primary" href="/tahfiz-arabe/arabe/evaluations/nouveau">+ Nouvelle évaluation</Link> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/arabe/bulletins">Bulletins Arabe</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
+    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Arabe</h1><p className="page-subtitle">Niveaux, parcours, séances, présence, évaluations et progression. Les domaines précis restent configurables.</p></div>{canManageArabicAssessments ? <Link className="button button-primary" href="/tahfiz-arabe/arabe/evaluations/nouveau">+ Nouvelle évaluation</Link> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/arabe/bulletins">Bulletins Arabe</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
     {query.error ? <p className="error">{query.error}</p> : null}
     {optionsError ? <p className="error">Impossible de charger les listes Arabe (élèves, périodes et matières) : {optionsError.message}</p> : null}
     {staffError && !teachers.length ? <p className="error">Impossible de charger les responsables Arabe : {staffError.message}</p> : null}
@@ -130,8 +144,8 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
           <td>{assessment.classes?.name ?? '—'}</td><td>{assessment.subjects?.name ?? '—'}</td><td>{assessment.employees ? `${assessment.employees.last_name} ${assessment.employees.first_name}` : '—'}</td><td>{assessment.max_score}</td>
           <td><span className="badge">{assessment.is_published ? 'Publiée' : 'Brouillon'}</span></td>
           <td style={{display:'flex',gap:8}}>
-            {isArabicManager ? <Link className="button button-secondary" href={`/tahfiz-arabe/arabe/evaluations/${assessment.id}/notes`}>Saisir les notes</Link> : null}
-            {isArabicManager && !assessment.is_published && Number(assessment.grade_count) > 0 ? <form action={publishArabicClassAssessment}><input type="hidden" name="assessmentId" value={assessment.id}/><button className="button button-primary" type="submit">Publier</button></form> : null}
+            {canManageArabicAssessments ? <Link className="button button-secondary" href={`/tahfiz-arabe/arabe/evaluations/${assessment.id}/notes`}>Saisir les notes</Link> : null}
+            {canManageArabicAssessments && !assessment.is_published && Number(assessment.grade_count) > 0 ? <form action={publishArabicClassAssessment}><input type="hidden" name="assessmentId" value={assessment.id}/><button className="button button-primary" type="submit">Publier</button></form> : null}
           </td>
         </tr>)}
       </tbody></table></div> : <p className="empty">Aucune évaluation Arabe par classe pour le moment.</p>}

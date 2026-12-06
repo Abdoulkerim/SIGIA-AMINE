@@ -16,7 +16,7 @@ export default async function TahfizPage({ searchParams }: { searchParams: Promi
   if (!context?.profile.school_id) return null
   const supabase = await createClient()
   const schoolId = context.profile.school_id
-  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: surahs }, { data: profiles }, { data: sessions }, { data: classAssessmentsJson, error: classAssessmentsError }] = await Promise.all([
+  const [{ data: levels }, { data: optionsJson, error: optionsError }, { data: staffJson, error: staffError }, { data: surahs }, { data: profiles }, { data: sessions }, { data: classAssessmentsJson, error: classAssessmentsError }, { data: roleAssignments }, { data: permissionOverrides }] = await Promise.all([
     (supabase as any).from('tahfiz_levels').select('id,code,name,name_fr,sequence_no,is_active,description').eq('school_id', schoolId).order('sequence_no').order('name'),
     supabase.rpc('get_specialized_form_options', { p_module: 'tahfiz' }),
     supabase.rpc('get_specialized_staff', { p_module: 'tahfiz' }),
@@ -24,6 +24,8 @@ export default async function TahfizPage({ searchParams }: { searchParams: Promi
     (supabase as any).from('student_tahfiz').select('id,student_id,tahfiz_level_id,assigned_teacher_id,start_date,current_progress,status,notes,arabic_full_name,tahfiz_levels(name,name_fr),employees(id,first_name,last_name,status)').eq('school_id', schoolId).order('updated_at', { ascending:false }).limit(100),
     supabase.from('tahfiz_sessions').select('id,student_id,session_date,session_type,surah_id,from_verse,to_verse,score,observation,teacher_id,attendance_status,is_published,class_assessment_id,max_score,quran_surahs(name_fr,name_ar),employees(first_name,last_name)').eq('school_id', schoolId).order('session_date',{ascending:false}).limit(30),
     (supabase as any).rpc('get_tahfiz_class_assessments'),
+    supabase.from('user_roles').select('school_id,roles(role_permissions(permissions(code)))').eq('user_id',context.profile.id).eq('is_active',true),
+    (supabase as any).from('user_permission_overrides').select('is_granted,permissions(code)').eq('user_id',context.profile.id).eq('school_id',schoolId),
   ])
   const options = (optionsJson ?? {}) as any
   const students = Array.isArray(options.students) ? options.students : []
@@ -35,9 +37,20 @@ export default async function TahfizPage({ searchParams }: { searchParams: Promi
   const activeLevels = (levels ?? []).filter((level: any) => level.is_active)
   const teachers = (staffJson as any[]) ?? []
   const classAssessments = Array.isArray(classAssessmentsJson) ? classAssessmentsJson : []
-  const isTahfizManager = context.roles.some(({ code }) => code === 'tahfiz_manager' || code === 'super_admin')
+  const isSuperAdmin = context.roles.some(({ code }) => code === 'super_admin')
+  const roleCanManageTahfiz = (roleAssignments ?? []).some((assignment: any) =>
+    (assignment.school_id === null || assignment.school_id === schoolId)
+      && (assignment.roles?.role_permissions ?? []).some(
+        (item: any) => item.permissions?.code === 'tahfiz.manage',
+      ),
+  )
+  const tahfizManageOverride = (permissionOverrides ?? []).find(
+    (override: any) => override.permissions?.code === 'tahfiz.manage',
+  )
+  const canManageTahfizAssessments = isSuperAdmin
+    || (tahfizManageOverride ? tahfizManageOverride.is_granted : roleCanManageTahfiz)
   return <main className="page">
-    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Tahfiz</h1><p className="page-subtitle">Niveaux, mémorisation, révisions, récitations, évaluations et progression.</p></div>{isTahfizManager ? <Link className="button button-primary" href="/tahfiz-arabe/tahfiz/evaluations/nouveau">+ Nouvelle évaluation</Link> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/tahfiz/bulletins">Bulletins Tahfiz</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
+    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Tahfiz</h1><p className="page-subtitle">Niveaux, mémorisation, révisions, récitations, évaluations et progression.</p></div>{canManageTahfizAssessments ? <Link className="button button-primary" href="/tahfiz-arabe/tahfiz/evaluations/nouveau">+ Nouvelle évaluation</Link> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/tahfiz/bulletins">Bulletins Tahfiz</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
     {query.error ? <p className="error">{query.error}</p> : null}
     {optionsError ? <p className="error">Impossible de charger les listes Tahfiz (élèves et classes) : {optionsError.message}</p> : null}
     {staffError ? <p className="error">Impossible de charger la liste des responsables Tahfiz : {staffError.message}</p> : null}
@@ -52,8 +65,8 @@ export default async function TahfizPage({ searchParams }: { searchParams: Promi
           <td>{assessment.employees ? `${assessment.employees.last_name} ${assessment.employees.first_name}` : '—'}</td><td>{assessment.max_score}</td>
           <td><span className="badge">{assessment.is_published ? 'Publiée' : 'Brouillon'}</span></td>
           <td style={{display:'flex',gap:8}}>
-            {isTahfizManager ? <Link className="button button-secondary" href={`/tahfiz-arabe/tahfiz/evaluations/${assessment.id}/notes`}>Saisir les notes</Link> : null}
-            {isTahfizManager && !assessment.is_published && Number(assessment.grade_count) > 0 ? <form action={publishTahfizClassAssessment}><input type="hidden" name="assessmentId" value={assessment.id}/><button className="button button-primary" type="submit">Publier</button></form> : null}
+            {canManageTahfizAssessments ? <Link className="button button-secondary" href={`/tahfiz-arabe/tahfiz/evaluations/${assessment.id}/notes`}>Saisir les notes</Link> : null}
+            {canManageTahfizAssessments && !assessment.is_published && Number(assessment.grade_count) > 0 ? <form action={publishTahfizClassAssessment}><input type="hidden" name="assessmentId" value={assessment.id}/><button className="button button-primary" type="submit">Publier</button></form> : null}
           </td>
         </tr>)}
       </tbody></table></div> : <p className="empty">Aucune évaluation Tahfiz par classe pour le moment.</p>}
