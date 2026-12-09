@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
-import { createArabicLevel, updateArabicLevel, deleteArabicLevel, assignStudentArabic, bulkAssignArabicStudents, deleteArabicProfile, recordArabicSession, createArabicEvaluation, publishArabicEvaluation, publishArabicClassAssessment } from '../tahfiz-arabe-actions'
+import { createArabicLevel, updateArabicLevel, deleteArabicLevel, assignStudentArabic, bulkAssignArabicStudents, deleteArabicProfile, recordArabicClassSession, createArabicEvaluation, publishArabicEvaluation, publishArabicClassAssessment } from '../tahfiz-arabe-actions'
 import { ProgressBar } from '@/components/administration/progress-bar'
 import { ArabicSessionFields } from '@/components/tahfiz-arabe/arabic-session-fields'
 import { StudentFilterSelect, StudentMultiSelect } from '@/components/students/student-filter-select'
@@ -129,7 +129,7 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
     return label ? <>{label.fr} / <span dir="rtl" lang="ar">{label.ar}</span></> : value
   }
   return <main className="page">
-    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Arabe</h1><p className="page-subtitle">Niveaux, parcours, séances, présence, évaluations et progression. Les domaines précis restent configurables.</p></div>{canManageArabicAssessments ? <Link className="button button-primary" href="/tahfiz-arabe/arabe/evaluations/nouveau">+ Nouvelle évaluation</Link> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/arabe/bulletins">Bulletins Arabe</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
+    <div className="page-header"><div><p className="page-subtitle">Formation spécialisée</p><h1 className="page-title">Arabe</h1><p className="page-subtitle">Niveaux, parcours, séances, présence, évaluations et progression. Les domaines précis restent configurables.</p></div>{canManageArabicAssessments ? <><Link className="button button-primary" href="/tahfiz-arabe/arabe/evaluations/nouveau">+ Nouvelle évaluation</Link><Link className="button button-secondary" href="/tahfiz-arabe/arabe/matieres">Matières Arabe</Link><Link className="button button-secondary" href="/tahfiz-arabe/arabe/affectations">Affecter les enseignants</Link></> : null}<Link className="button button-secondary" href="#class-assessments">Voir les évaluations</Link><Link className="button button-primary" href="/tahfiz-arabe/arabe/bulletins">Bulletins Arabe</Link><Link className="button button-secondary" href="/tahfiz-arabe">Retour Tahfiz / Arabe</Link></div>
     {query.error ? <p className="error">{query.error}</p> : null}
     {optionsError ? <p className="error">Impossible de charger les listes Arabe (élèves, périodes et matières) : {optionsError.message}</p> : null}
     {staffError && !teachers.length ? <p className="error">Impossible de charger les responsables Arabe : {staffError.message}</p> : null}
@@ -218,14 +218,11 @@ export default async function ArabicPage({ searchParams }: { searchParams: Promi
         <button className="button button-primary" type="submit">Enregistrer les corrections</button></form><form action={deleteArabicProfile} className="delete-action"><input type="hidden" name="profileId" value={p.id}/><button className="button button-danger" type="submit">Supprimer le profil</button></form></details></td>
     </tr>)}</tbody></table></div> : <p className="empty">Aucun profil Arabe.</p>}</section>
 
-    <section className="card" style={{marginTop:16}}><h2>Enregistrer une séance</h2><form action={recordArabicSession} className="grid grid-3"><ArabicSessionFields profiles={stageProfiles as any[]} levels={(levels ?? []) as any[]} subjects={(arabicSubjects ?? []) as any[]} /><div className="field"><label className="label">Date</label><input className="input" name="sessionDate" type="date" required /></div>
+    <section className="card" style={{marginTop:16}}><h2>Enregistrer une séance par classe</h2><form action={recordArabicClassSession} className="grid grid-3"><ArabicSessionFields profiles={stageProfiles as any[]} levels={activeLevels.filter((level:any) => !selectedStage || !level.education_stage || level.education_stage.toLowerCase() === selectedStage.toLowerCase()) as any[]} subjects={(arabicSubjects ?? []) as any[]} /><div className="field"><label className="label">Date</label><input className="input" name="sessionDate" type="date" required /></div>
       <div className="field"><label className="label">Thème / contenu</label><input className="input" name="topic" /></div>
-      <div className="field"><label className="label">Score</label><input className="input" name="score" type="number" min="0" step="0.01" /></div>
-      <div className="field"><label className="label">Présence</label><select className="select" name="attendanceStatus">{Object.entries(attendance).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
       <div className="field"><label className="label">Responsable</label><select className="select" name="teacherId"><option value="">Non défini</option>{teachers?.map((t:any)=><option key={t.id} value={t.id}>{t.last_name} {t.first_name}</option>)}</select></div>
-      <div className="field" style={{gridColumn:'1 / -1'}}><label className="label">Observation</label><textarea className="input" name="observation" rows={3} /></div>
       <label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" name="isPublished" /> Publier pour les espaces autorisés</label>
-      <button className="button button-primary" type="submit">Enregistrer la séance</button>
+      <button className="button button-primary" type="submit">Enregistrer les séances de la classe</button>
     </form></section>
 
     <section className="card" style={{marginTop:16}}><h2>Évaluation individuelle Arabe</h2><form action={createArabicEvaluation} className="grid grid-3">

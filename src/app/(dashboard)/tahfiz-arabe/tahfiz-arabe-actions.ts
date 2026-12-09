@@ -9,6 +9,29 @@ import { cookies } from 'next/headers'
 const uuid = z.string().uuid()
 const date = z.string().min(1)
 const num = z.coerce.number().finite()
+const sessionAttendance = z.enum(['present', 'absent', 'late', 'excused'])
+const sessionStudentIds = z.array(uuid).min(1).max(1000).refine((ids) => new Set(ids).size === ids.length)
+
+function parseClassSessionStudents(formData: FormData, path: string) {
+  const studentIds = sessionStudentIds.safeParse(formData.getAll('studentIds'))
+  if (!studentIds.success) fail(path, 'Sélectionnez une classe avec au moins un élève.')
+
+  return studentIds.data.map((studentId) => {
+    const attendanceStatus = sessionAttendance.safeParse(formData.get(`attendance_${studentId}`))
+    const score = num.min(0).optional().safeParse(formData.get(`score_${studentId}`) || undefined)
+    const observation = z.string().trim().max(2000).optional().safeParse(formData.get(`observation_${studentId}`) || undefined)
+    if (![attendanceStatus, score, observation].every((value) => value.success)) {
+      fail(path, 'Les présences, scores ou observations de la classe sont invalides.')
+    }
+
+    return {
+      student_id: studentId,
+      attendance_status: attendanceStatus.data,
+      score: score.data ?? null,
+      observation: observation.data ?? null,
+    }
+  })
+}
 
 export async function setArabicActiveStage(formData: FormData) {
   const stage = z.enum(['maternelle', 'primaire', 'secondaire', 'formation', 'autre']).safeParse(formData.get('stage'))
@@ -167,21 +190,32 @@ export async function assignStudentTahfiz(formData: FormData) {
   redirect('/tahfiz-arabe/tahfiz?assigned=1')
 }
 
-export async function recordTahfizSession(formData: FormData) {
-  const studentId = uuid.safeParse(formData.get('studentId'))
+export async function recordTahfizClassSession(formData: FormData) {
+  const levelId = uuid.safeParse(formData.get('levelId'))
   const sessionDate = date.safeParse(formData.get('sessionDate'))
   const sessionType = z.enum(['new_memorization','revision','recitation','evaluation']).safeParse(formData.get('sessionType'))
   const surahId = z.coerce.number().int().min(1).max(114).optional().safeParse(formData.get('surahId') || undefined)
   const fromVerse = z.coerce.number().int().min(1).optional().safeParse(formData.get('fromVerse') || undefined)
   const toVerse = z.coerce.number().int().min(1).optional().safeParse(formData.get('toVerse') || undefined)
-  const score = num.min(0).optional().safeParse(formData.get('score') || undefined)
   const teacherId = z.string().uuid().optional().safeParse(formData.get('teacherId') || undefined)
-  const attendance = z.enum(['present','absent','late','excused']).safeParse(formData.get('attendanceStatus') || 'present')
-  const observation = z.string().trim().max(2000).optional().safeParse(formData.get('observation') || undefined)
   const published = formData.get('isPublished') === 'on'
-  if (![studentId, sessionDate, sessionType, surahId, fromVerse, toVerse, score, teacherId, attendance, observation].every((x) => x.success)) fail('/tahfiz-arabe/tahfiz', 'Séance Tahfiz invalide.')
+  if (![levelId, sessionDate, sessionType, surahId, fromVerse, toVerse, teacherId].every((value) => value.success)) fail('/tahfiz-arabe/tahfiz', 'Séance Tahfiz invalide.')
+  if ((fromVerse.data === undefined) !== (toVerse.data === undefined) || (fromVerse.data !== undefined && toVerse.data !== undefined && fromVerse.data > toVerse.data)) {
+    fail('/tahfiz-arabe/tahfiz', 'La plage de versets Tahfiz est invalide.')
+  }
+  const students = parseClassSessionStudents(formData, '/tahfiz-arabe/tahfiz')
   const supabase = await createClient()
-  const { error } = await supabase.rpc('record_tahfiz_session', { p_student_id: studentId.data, p_session_date: sessionDate.data, p_session_type: sessionType.data, p_surah_id: surahId.data ?? null, p_from_verse: fromVerse.data ?? null, p_to_verse: toVerse.data ?? null, p_score: score.data ?? null, p_observation: observation.data ?? null, p_teacher_id: teacherId.data ?? null, p_attendance_status: attendance.data, p_progress_after: null, p_is_published: published })
+  const { error } = await (supabase as any).rpc('record_tahfiz_class_session', {
+    p_level_id: levelId.data,
+    p_session_date: sessionDate.data,
+    p_session_type: sessionType.data,
+    p_surah_id: surahId.data ?? null,
+    p_from_verse: fromVerse.data ?? null,
+    p_to_verse: toVerse.data ?? null,
+    p_teacher_id: teacherId.data ?? null,
+    p_is_published: published,
+    p_students: students,
+  })
   if (error) fail('/tahfiz-arabe/tahfiz', error.message)
   revalidatePath('/tahfiz-arabe/tahfiz')
   revalidatePath('/tahfiz-arabe')
@@ -201,7 +235,7 @@ export async function publishTahfizSession(formData: FormData) {
 const tahfizClassAssessmentSchema = z.object({
   schoolYearId: uuid,
   periodId: uuid,
-  classId: uuid,
+  levelId: uuid,
   surahId: z.coerce.number().int().min(1).max(114),
   teacherId: uuid,
   assessmentTypeId: uuid,
@@ -213,7 +247,7 @@ export async function createTahfizClassAssessment(formData: FormData) {
   const parsed = tahfizClassAssessmentSchema.safeParse({
     schoolYearId: formData.get('schoolYearId'),
     periodId: formData.get('periodId'),
-    classId: formData.get('classId'),
+    levelId: formData.get('levelId'),
     surahId: formData.get('surahId'),
     teacherId: formData.get('teacherId'),
     assessmentTypeId: formData.get('assessmentTypeId'),
@@ -224,10 +258,10 @@ export async function createTahfizClassAssessment(formData: FormData) {
   if (!parsed.success) fail(base, 'Données d’évaluation Tahfiz invalides.')
 
   const supabase = await createClient()
-  const { data, error } = await (supabase as any).rpc('create_tahfiz_class_assessment', {
+  const { data, error } = await (supabase as any).rpc('create_tahfiz_level_assessment', {
     p_school_year_id: parsed.data.schoolYearId,
     p_period_id: parsed.data.periodId,
-    p_class_id: parsed.data.classId,
+    p_level_id: parsed.data.levelId,
     p_surah_id: parsed.data.surahId,
     p_teacher_id: parsed.data.teacherId,
     p_assessment_type_id: parsed.data.assessmentTypeId,
@@ -391,19 +425,25 @@ export async function deleteArabicProfile(formData: FormData) {
   redirect('/tahfiz-arabe/arabe?deletedProfile=1')
 }
 
-export async function recordArabicSession(formData: FormData) {
-  const studentId = uuid.safeParse(formData.get('studentId'))
+export async function recordArabicClassSession(formData: FormData) {
+  const levelId = uuid.safeParse(formData.get('levelId'))
   const sessionDate = date.safeParse(formData.get('sessionDate'))
   const activityType = z.string().trim().min(1).max(120).safeParse(formData.get('activityType'))
   const topic = z.string().trim().max(300).optional().safeParse(formData.get('topic') || undefined)
-  const score = num.min(0).optional().safeParse(formData.get('score') || undefined)
   const teacherId = z.string().uuid().optional().safeParse(formData.get('teacherId') || undefined)
-  const attendance = z.enum(['present','absent','late','excused']).safeParse(formData.get('attendanceStatus') || 'present')
-  const observation = z.string().trim().max(2000).optional().safeParse(formData.get('observation') || undefined)
   const published = formData.get('isPublished') === 'on'
-  if (![studentId, sessionDate, activityType, topic, score, teacherId, attendance, observation].every((x) => x.success)) fail('/tahfiz-arabe/arabe', 'Séance Arabe invalide.')
+  if (![levelId, sessionDate, activityType, topic, teacherId].every((value) => value.success)) fail('/tahfiz-arabe/arabe', 'Séance Arabe invalide.')
+  const students = parseClassSessionStudents(formData, '/tahfiz-arabe/arabe')
   const supabase = await createClient()
-  const { error } = await supabase.rpc('record_arabic_session', { p_student_id: studentId.data, p_session_date: sessionDate.data, p_activity_type: activityType.data, p_topic: topic.data ?? null, p_score: score.data ?? null, p_observation: observation.data ?? null, p_teacher_id: teacherId.data ?? null, p_attendance_status: attendance.data, p_progress_after: null, p_is_published: published })
+  const { error } = await (supabase as any).rpc('record_arabic_class_session', {
+    p_level_id: levelId.data,
+    p_session_date: sessionDate.data,
+    p_activity_type: activityType.data,
+    p_topic: topic.data ?? null,
+    p_teacher_id: teacherId.data ?? null,
+    p_is_published: published,
+    p_students: students,
+  })
   if (error) fail('/tahfiz-arabe/arabe', error.message)
   revalidatePath('/tahfiz-arabe/arabe')
   revalidatePath('/tahfiz-arabe')
@@ -432,7 +472,7 @@ export async function createArabicEvaluation(formData: FormData) {
 const arabicClassAssessmentSchema = z.object({
   schoolYearId: uuid,
   periodId: uuid,
-  classId: uuid,
+  levelId: uuid,
   subjectId: uuid,
   teacherId: uuid,
   assessmentTypeId: uuid,
@@ -444,7 +484,7 @@ export async function createArabicClassAssessment(formData: FormData) {
   const parsed = arabicClassAssessmentSchema.safeParse({
     schoolYearId: formData.get('schoolYearId'),
     periodId: formData.get('periodId'),
-    classId: formData.get('classId'),
+    levelId: formData.get('levelId'),
     subjectId: formData.get('subjectId'),
     teacherId: formData.get('teacherId'),
     assessmentTypeId: formData.get('assessmentTypeId'),
@@ -455,10 +495,10 @@ export async function createArabicClassAssessment(formData: FormData) {
   if (!parsed.success) fail(base, 'Données d’évaluation Arabe invalides.')
 
   const supabase = await createClient()
-  const { data, error } = await (supabase as any).rpc('create_arabic_class_assessment', {
+  const { data, error } = await (supabase as any).rpc('create_arabic_level_assessment', {
     p_school_year_id: parsed.data.schoolYearId,
     p_period_id: parsed.data.periodId,
-    p_class_id: parsed.data.classId,
+    p_level_id: parsed.data.levelId,
     p_subject_id: parsed.data.subjectId,
     p_teacher_id: parsed.data.teacherId,
     p_assessment_type_id: parsed.data.assessmentTypeId,
@@ -472,6 +512,147 @@ export async function createArabicClassAssessment(formData: FormData) {
   revalidatePath('/tahfiz-arabe/arabe')
   revalidatePath('/tahfiz-arabe/arabe/bulletins')
   redirect(`/tahfiz-arabe/arabe/evaluations/${assessmentId.data}/notes?created=1`)
+}
+
+export async function createArabicSubject(formData: FormData) {
+  const parsed = z.object({
+    code: z.string().trim().min(1).max(50),
+    name: z.string().trim().min(1).max(120),
+    weeklyHours: z.coerce.number().positive().optional(),
+    description: z.string().trim().max(1000).optional(),
+  }).safeParse({
+    code: formData.get('code'),
+    name: formData.get('name'),
+    weeklyHours: formData.get('weeklyHours') || undefined,
+    description: formData.get('description') || undefined,
+  })
+  const base = '/tahfiz-arabe/arabe/matieres'
+  if (!parsed.success) fail(base, 'Vérifiez le code, le nom et le volume horaire de la matière.')
+
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('create_arabic_subject', {
+    p_code: parsed.data.code,
+    p_name: parsed.data.name,
+    p_weekly_hours: parsed.data.weeklyHours ?? null,
+    p_description: parsed.data.description ?? null,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?created=1`)
+}
+
+export async function setArabicSubjectActive(formData: FormData) {
+  const parsed = z.object({
+    subjectId: uuid,
+    isActive: z.enum(['true', 'false']),
+  }).safeParse({
+    subjectId: formData.get('subjectId'),
+    isActive: formData.get('isActive'),
+  })
+  const base = '/tahfiz-arabe/arabe/matieres'
+  if (!parsed.success) fail(base, 'Matière Arabe invalide.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('set_arabic_subject_active', {
+    p_subject_id: parsed.data.subjectId,
+    p_is_active: parsed.data.isActive === 'true',
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath('/tahfiz-arabe/arabe/matieres')
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?updated=1`)
+}
+
+export async function assignArabicSubjectTeacher(formData: FormData) {
+  const parsed = z.object({ levelId: uuid, subjectId: uuid, teacherId: uuid }).safeParse({
+    levelId: formData.get('levelId'),
+    subjectId: formData.get('subjectId'),
+    teacherId: formData.get('teacherId'),
+  })
+  const base = '/tahfiz-arabe/arabe/affectations'
+  if (!parsed.success) fail(base, 'Sélectionnez un niveau, une matière et un enseignant valides.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('assign_arabic_level_subject_teacher', {
+    p_level_id: parsed.data.levelId,
+    p_subject_id: parsed.data.subjectId,
+    p_teacher_id: parsed.data.teacherId,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?assigned=1`)
+}
+
+export async function setArabicSubjectTeacherAssignmentActive(formData: FormData) {
+  const parsed = z.object({
+    assignmentId: uuid,
+    isActive: z.enum(['true', 'false']),
+  }).safeParse({
+    assignmentId: formData.get('assignmentId'),
+    isActive: formData.get('isActive'),
+  })
+  const base = '/tahfiz-arabe/arabe/affectations'
+  if (!parsed.success) fail(base, 'Affectation Arabe invalide.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('set_arabic_level_subject_teacher_assignment_active', {
+    p_assignment_id: parsed.data.assignmentId,
+    p_is_active: parsed.data.isActive === 'true',
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?updated=1`)
+}
+
+export async function assignTahfizSurahTeacher(formData: FormData) {
+  const parsed = z.object({
+    levelId: uuid,
+    surahId: z.coerce.number().int().min(1).max(114),
+    teacherId: uuid,
+  }).safeParse({
+    levelId: formData.get('levelId'),
+    surahId: formData.get('surahId'),
+    teacherId: formData.get('teacherId'),
+  })
+  const base = '/tahfiz-arabe/tahfiz/affectations'
+  if (!parsed.success) fail(base, 'Sélectionnez un niveau, une sourate et un enseignant valides.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('assign_tahfiz_level_surah_teacher', {
+    p_level_id: parsed.data.levelId,
+    p_surah_id: parsed.data.surahId,
+    p_teacher_id: parsed.data.teacherId,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/tahfiz')
+  revalidatePath('/tahfiz-arabe/tahfiz/affectations')
+  revalidatePath('/tahfiz-arabe/tahfiz/evaluations/nouveau')
+  redirect(`${base}?assigned=1`)
+}
+
+export async function setTahfizSurahTeacherAssignmentActive(formData: FormData) {
+  const parsed = z.object({
+    assignmentId: uuid,
+    isActive: z.enum(['true', 'false']),
+  }).safeParse({
+    assignmentId: formData.get('assignmentId'),
+    isActive: formData.get('isActive'),
+  })
+  const base = '/tahfiz-arabe/tahfiz/affectations'
+  if (!parsed.success) fail(base, 'Affectation Tahfiz invalide.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('set_tahfiz_level_surah_teacher_assignment_active', {
+    p_assignment_id: parsed.data.assignmentId,
+    p_is_active: parsed.data.isActive === 'true',
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/tahfiz')
+  revalidatePath('/tahfiz-arabe/tahfiz/affectations')
+  revalidatePath('/tahfiz-arabe/tahfiz/evaluations/nouveau')
+  redirect(`${base}?updated=1`)
 }
 
 export async function saveArabicClassAssessmentGrades(formData: FormData) {

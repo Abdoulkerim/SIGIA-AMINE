@@ -129,13 +129,22 @@ export async function deleteWushuSession(formData: FormData) {
   redirect('/wushu/entrainements?deleted=1')
 }
 
-export async function recordWushuAttendance(formData: FormData) {
+export async function recordWushuClassAttendance(formData: FormData) {
   const sessionId = uuid.safeParse(formData.get('sessionId'))
-  const studentId = uuid.safeParse(formData.get('studentId'))
-  const status = z.enum(['present','absent','late','excused']).safeParse(formData.get('status'))
-  if (![sessionId,studentId,status].every(x => x.success)) fail('/wushu/presences','Présence Wushu invalide.')
+  const studentIds = z.array(uuid).min(1).max(1000).refine((ids) => new Set(ids).size === ids.length).safeParse(formData.getAll('studentIds'))
+  if (!sessionId.success || !studentIds.success) fail('/wushu/presences', 'Sélectionnez une séance et une classe avec au moins un élève.')
+
+  const attendance = studentIds.data.map((studentId) => {
+    const status = z.enum(['present', 'absent', 'late', 'excused']).safeParse(formData.get(`status_${studentId}`))
+    if (!status.success) fail('/wushu/presences', 'Le statut de présence d’un élève est invalide.')
+    return { student_id: studentId, status: status.data }
+  })
+
   const supabase = await createClient()
-  const { error } = await supabase.rpc('record_wushu_attendance', { p_session_id: sessionId.data, p_student_id: studentId.data, p_status: status.data })
+  const { error } = await (supabase as any).rpc('record_wushu_class_attendance', {
+    p_session_id: sessionId.data,
+    p_attendance: attendance,
+  })
   if (error) fail('/wushu/presences', error.message)
   revalidatePath('/wushu/presences')
   redirect('/wushu/presences?ok=1')
@@ -214,6 +223,93 @@ export async function createWushuClassAssessment(formData: FormData) {
   redirect(`/wushu/evaluations/${assessmentId.data}/notes?created=1`)
 }
 
+export async function createWushuSubject(formData: FormData) {
+  const parsed = z.object({
+    name: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(1000).optional(),
+  }).safeParse({
+    name: formData.get('name'),
+    description: formData.get('description') || undefined,
+  })
+  const base = '/wushu/matieres'
+  if (!parsed.success) fail(base, 'Saisissez un nom de matière Wushu valide.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('create_wushu_subject', {
+    p_name: parsed.data.name,
+    p_description: parsed.data.description ?? null,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/wushu')
+  revalidatePath('/wushu/matieres')
+  revalidatePath('/wushu/evaluations/nouveau')
+  redirect(`${base}?created=1`)
+}
+
+export async function setWushuSubjectActive(formData: FormData) {
+  const parsed = z.object({
+    subjectId: uuid,
+    isActive: z.enum(['true', 'false']),
+  }).safeParse({
+    subjectId: formData.get('subjectId'),
+    isActive: formData.get('isActive'),
+  })
+  const base = '/wushu/matieres'
+  if (!parsed.success) fail(base, 'Matière Wushu invalide.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('set_wushu_subject_active', {
+    p_subject_id: parsed.data.subjectId,
+    p_is_active: parsed.data.isActive === 'true',
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/wushu')
+  revalidatePath('/wushu/matieres')
+  revalidatePath('/wushu/affectations')
+  revalidatePath('/wushu/evaluations/nouveau')
+  redirect(`${base}?updated=1`)
+}
+
+export async function assignWushuSubjectTeacher(formData: FormData) {
+  const parsed = z.object({ groupId: uuid, subjectId: uuid, teacherId: uuid }).safeParse({
+    groupId: formData.get('groupId'),
+    subjectId: formData.get('subjectId'),
+    teacherId: formData.get('teacherId'),
+  })
+  const base = '/wushu/affectations'
+  if (!parsed.success) fail(base, 'Sélectionnez un groupe, une matière et un coach valides.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('assign_wushu_group_subject_teacher', {
+    p_group_id: parsed.data.groupId,
+    p_subject_id: parsed.data.subjectId,
+    p_teacher_id: parsed.data.teacherId,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/wushu')
+  revalidatePath('/wushu/affectations')
+  revalidatePath('/wushu/evaluations/nouveau')
+  redirect(`${base}?assigned=1`)
+}
+
+export async function setWushuSubjectTeacherAssignmentActive(formData: FormData) {
+  const parsed = z.object({
+    assignmentId: uuid,
+    isActive: z.enum(['true', 'false']),
+  }).safeParse({
+    assignmentId: formData.get('assignmentId'),
+    isActive: formData.get('isActive'),
+  })
+  const base = '/wushu/affectations'
+  if (!parsed.success) fail(base, 'Affectation Wushu invalide.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('set_wushu_group_subject_teacher_assignment_active', {
+    p_assignment_id: parsed.data.assignmentId,
+    p_is_active: parsed.data.isActive === 'true',
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/wushu')
+  revalidatePath('/wushu/affectations')
+  revalidatePath('/wushu/evaluations/nouveau')
+  redirect(`${base}?updated=1`)
+}
 export async function saveWushuClassAssessmentGrades(formData: FormData) {
   const assessmentId = uuid.safeParse(formData.get('assessmentId'))
   const notesPath = assessmentId.success

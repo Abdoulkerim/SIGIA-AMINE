@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
 import { firstRelation } from '@/lib/supabase/relations'
-import { cancelEnrollment, finalizeEnrollment } from '../actions'
+import { cancelEnrollment, finalizeEnrollment, reopenEnrollment } from '../actions'
 
 const labels: Record<string, string> = {
   pending: 'En préparation',
@@ -18,7 +18,7 @@ export default async function EnrollmentDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ error?: string; created?: string; finalized?: string; cancelled?: string }>
+  searchParams: Promise<{ error?: string; created?: string; finalized?: string; cancelled?: string; reopened?: string }>
 }) {
   const context = await getCurrentUserContext()
   if (!context?.profile.school_id) return null
@@ -76,6 +76,7 @@ export default async function EnrollmentDetailPage({
       {query.created ? <p className="success">Dossier créé avec succès.</p> : null}
       {query.finalized ? <p className="success">Inscription finalisée et élève activé.</p> : null}
       {query.cancelled ? <p className="success">Inscription annulée.</p> : null}
+      {query.reopened ? <p className="success">Inscription réactivée. Vous pouvez maintenant la finaliser.</p> : null}
       {query.error ? <p className="error">{query.error}</p> : null}
 
       <section className="grid grid-2">
@@ -98,7 +99,16 @@ export default async function EnrollmentDetailPage({
 
       <section className="card" style={{ marginTop: 16 }}>
         <h2>Finalisation</h2>
-        {!classes?.length ? (
+        {enrollment.status === 'cancelled' ? (
+          <div className="notice">
+            <strong>Cette inscription a été annulée.</strong>
+            <p>Si l'annulation était une erreur, réactivez le dossier pour le remettre en attente, puis choisissez une classe pour le finaliser.</p>
+            <form action={reopenEnrollment}>
+              <input type="hidden" name="enrollmentId" value={enrollment.id} />
+              <button className="button button-primary" type="submit">Réactiver l'inscription</button>
+            </form>
+          </div>
+        ) : !classes?.length ? (
           <div className="notice">
             <strong>Aucune classe n'est encore configurée pour cette année.</strong>
             <p style={{ marginBottom: 0 }}>C'est normal à l'étape 8. L'affectation définitive sera faite lorsque le module Niveaux / Classes de l'étape 9 sera opérationnel.</p>

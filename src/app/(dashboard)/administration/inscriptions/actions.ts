@@ -114,3 +114,26 @@ export async function cancelEnrollment(formData: FormData) {
   revalidatePath(`/administration/inscriptions/${id.data}`)
   redirect(`/administration/inscriptions/${id.data}?cancelled=1`)
 }
+
+export async function reopenEnrollment(formData: FormData) {
+  const id = z.string().uuid().safeParse(formData.get('enrollmentId'))
+  if (!id.success) redirect('/administration/inscriptions?error=Inscription invalide')
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('enrollments')
+    .update({ status: 'pending' })
+    .eq('id', id.data)
+    .eq('status', 'cancelled')
+    .select('id')
+    .maybeSingle()
+
+  if (error) redirect(`/administration/inscriptions/${id.data}?error=${encodeURIComponent(error.message)}`)
+  if (!data) {
+    redirect(`/administration/inscriptions/${id.data}?error=${encodeURIComponent("Cette inscription n'est plus annulée ou n'est pas accessible.")}`)
+  }
+
+  revalidatePath('/administration/inscriptions')
+  revalidatePath(`/administration/inscriptions/${id.data}`)
+  redirect(`/administration/inscriptions/${id.data}?reopened=1`)
+}

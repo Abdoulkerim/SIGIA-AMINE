@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(24);
+select plan(25);
 
 select has_table('public', 'employees', 'employees existe');
 select has_table('public', 'teacher_profiles', 'teacher_profiles existe');
@@ -31,6 +31,7 @@ select has_index('public', 'teacher_assignments', 'uq_teacher_primary_assignment
 select has_index('public', 'teacher_assignments', 'idx_teacher_assignments_school_year_teacher_active', 'index enseignant année');
 select has_index('public', 'teacher_assignments', 'idx_teacher_assignments_school_year_class_active', 'index classe année');
 select has_index('public', 'teacher_assignments', 'idx_teacher_assignments_school_year_subject_active', 'index matière année');
+select has_index('public', 'teacher_assignments', 'idx_teacher_assignments_school_list_order', 'index de tri de la liste des affectations');
 
 select * from finish();
 rollback;

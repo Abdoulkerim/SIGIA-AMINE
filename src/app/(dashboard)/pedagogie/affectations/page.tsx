@@ -3,14 +3,18 @@ import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
 import { DeleteTeacherAssignmentForm } from './delete-teacher-assignment-form'
 
+const ASSIGNMENTS_PER_PAGE = 50
+
 export default async function AssignmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; created?: string; updated?: string; deleted?: string }>
+  searchParams: Promise<{ error?: string; created?: string; updated?: string; deleted?: string; page?: string }>
 }) {
   const context = await getCurrentUserContext()
   if (!context?.profile.school_id) return null
   const params = await searchParams
+  const requestedPage = Number(params.page ?? '1')
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const supabase = await createClient()
 
   const { data: assignments, error } = await supabase
@@ -18,6 +22,10 @@ export default async function AssignmentsPage({
     .select('id, weekly_hours, is_primary, school_years(name), employees(id, first_name, last_name, employee_number), classes(name, code), subjects(name, code)')
     .eq('school_id', context.profile.school_id)
     .order('school_year_id', { ascending: false })
+    .order('id', { ascending: true })
+    .range((page - 1) * ASSIGNMENTS_PER_PAGE, page * ASSIGNMENTS_PER_PAGE)
+  const visibleAssignments = assignments?.slice(0, ASSIGNMENTS_PER_PAGE) ?? []
+  const hasNextPage = (assignments?.length ?? 0) > ASSIGNMENTS_PER_PAGE
 
   return (
     <main className="page">
@@ -40,7 +48,7 @@ export default async function AssignmentsPage({
           <table>
             <thead><tr><th>Année</th><th>Enseignant</th><th>Classe</th><th>Matière</th><th>H/semaine</th><th>Principal</th><th></th></tr></thead>
             <tbody>
-              {(assignments ?? []).map((a: any) => (
+              {visibleAssignments.map((a: any) => (
                 <tr key={a.id}>
                   <td>{a.school_years?.name ?? '—'}</td>
                   <td>{a.employees?.last_name} {a.employees?.first_name} ({a.employees?.employee_number})</td>
@@ -57,7 +65,14 @@ export default async function AssignmentsPage({
             </tbody>
           </table>
         </div>
-        {!assignments?.length ? <p className="empty">Aucune affectation.</p> : null}
+        {!visibleAssignments.length ? <p className="empty">Aucune affectation.</p> : null}
+        {page > 1 || hasNextPage ? (
+          <nav aria-label="Pagination des affectations" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+            {page > 1 ? <Link className="button button-secondary" href={`/pedagogie/affectations?page=${page - 1}`}>Précédent</Link> : <span />}
+            <span className="field-hint">Page {page}</span>
+            {hasNextPage ? <Link className="button button-secondary" href={`/pedagogie/affectations?page=${page + 1}`}>Suivant</Link> : null}
+          </nav>
+        ) : null}
       </section>
     </main>
   )

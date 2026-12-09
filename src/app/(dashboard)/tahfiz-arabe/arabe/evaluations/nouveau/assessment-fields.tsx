@@ -4,36 +4,37 @@ import { useMemo, useState } from 'react'
 
 type SchoolYear = { id: string; name: string; is_current: boolean }
 type AcademicPeriod = { id: string; name: string; school_year_id: string; is_closed: boolean }
-type SchoolClass = { id: string; name: string; code: string; school_year_id: string }
-type Subject = { id: string; name: string; code: string }
-type Teacher = { id: string; first_name: string; last_name: string; employee_number: string }
-type Assignment = {
-  school_year_id: string
-  class_id: string
-  subject_id: string
-  teacher_id: string
+type ArabicLevel = {
+  id: string
+  name: string
+  name_fr: string | null
+  code: string
+  education_stage: string | null
 }
+type ArabicSubject = { id: string; name: string; code: string; education_stage: string | null; is_active: boolean }
+type Teacher = { id: string; first_name: string; last_name: string; employee_number: string }
+type Responsibility = { level_id: string; subject_id: string; teacher_id: string }
 
 export function ArabicAssessmentFields({
   years,
   periods,
-  classes,
+  levels,
   subjects,
   teachers,
-  assignments,
+  responsibilities,
   initialYearId,
 }: {
   years: SchoolYear[]
   periods: AcademicPeriod[]
-  classes: SchoolClass[]
-  subjects: Subject[]
+  levels: ArabicLevel[]
+  subjects: ArabicSubject[]
   teachers: Teacher[]
-  assignments: Assignment[]
+  responsibilities: Responsibility[]
   initialYearId: string
 }) {
   const [schoolYearId, setSchoolYearId] = useState(initialYearId)
   const [periodId, setPeriodId] = useState('')
-  const [classId, setClassId] = useState('')
+  const [levelId, setLevelId] = useState('')
   const [subjectId, setSubjectId] = useState('')
   const [teacherId, setTeacherId] = useState('')
 
@@ -41,24 +42,19 @@ export function ArabicAssessmentFields({
     () => periods.filter(period => period.school_year_id === schoolYearId && !period.is_closed),
     [periods, schoolYearId],
   )
-  const availableClasses = useMemo(
-    () => classes.filter(item => item.school_year_id === schoolYearId),
-    [classes, schoolYearId],
+  const selectedLevel = levels.find(level => level.id === levelId)
+  const availableSubjects = subjects.filter(subject =>
+    subject.is_active
+    && (!selectedLevel?.education_stage
+      || !subject.education_stage
+      || subject.education_stage === selectedLevel.education_stage),
   )
-  const availableSubjects = useMemo(() => {
-    const assignedSubjectIds = new Set(assignments
-      .filter(item => item.school_year_id === schoolYearId && item.class_id === classId)
-      .map(item => item.subject_id))
-    return subjects.filter(item => assignedSubjectIds.has(item.id))
-  }, [assignments, classId, schoolYearId, subjects])
-  const availableTeachers = useMemo(() => {
-    const assignedTeacherIds = new Set(assignments
-      .filter(item => item.school_year_id === schoolYearId
-        && item.class_id === classId
-        && item.subject_id === subjectId)
-      .map(item => item.teacher_id))
-    return teachers.filter(item => assignedTeacherIds.has(item.id))
-  }, [assignments, classId, schoolYearId, subjectId, teachers])
+  const responsibleTeacherIds = new Set(
+    responsibilities
+      .filter(item => item.level_id === levelId && item.subject_id === subjectId)
+      .map(item => item.teacher_id),
+  )
+  const availableTeachers = teachers.filter(teacher => responsibleTeacherIds.has(teacher.id))
 
   return <>
     <label className="field">
@@ -70,7 +66,7 @@ export function ArabicAssessmentFields({
         onChange={event => {
           setSchoolYearId(event.target.value)
           setPeriodId('')
-          setClassId('')
+          setLevelId('')
           setSubjectId('')
           setTeacherId('')
         }}
@@ -95,24 +91,28 @@ export function ArabicAssessmentFields({
       </select>
     </label>
     <label className="field">
-      <span className="label">Classe</span>
+      <span className="label">Classe / Niveau Arabe</span>
       <select
         className="select"
-        name="classId"
-        value={classId}
+        name="levelId"
+        value={levelId}
         onChange={event => {
-          setClassId(event.target.value)
+          setLevelId(event.target.value)
           setSubjectId('')
           setTeacherId('')
         }}
         required
       >
-        <option value="">{availableClasses.length ? 'Choisir une classe' : 'Aucune classe disponible pour cette année'}</option>
-        {availableClasses.map(item => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
+        <option value="">{levels.length ? 'Choisir un niveau Arabe' : 'Aucun niveau Arabe actif disponible'}</option>
+        {levels.map(level => (
+          <option key={level.id} value={level.id}>
+            {level.name_fr ? `${level.name_fr} / ` : ''}{level.name} ({level.code})
+          </option>
+        ))}
       </select>
     </label>
     <label className="field">
-      <span className="label">Matière</span>
+      <span className="label">Matière Arabe</span>
       <select
         className="select"
         name="subjectId"
@@ -122,24 +122,32 @@ export function ArabicAssessmentFields({
           setTeacherId('')
         }}
         required
-        disabled={!classId}
+        disabled={!levelId}
       >
-        <option value="">{availableSubjects.length ? 'Sélectionner' : 'Aucune matière Arabe affectée à cette classe'}</option>
-        {availableSubjects.map(item => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
+        <option value="">
+          {availableSubjects.length ? 'Choisir une matière Arabe' : 'Aucune matière Arabe configurée pour ce niveau'}
+        </option>
+        {availableSubjects.map(subject => (
+          <option key={subject.id} value={subject.id}>{subject.name} ({subject.code})</option>
+        ))}
       </select>
     </label>
     <label className="field">
-      <span className="label">Enseignant</span>
+      <span className="label">Enseignant responsable Arabe</span>
       <select
         className="select"
         name="teacherId"
         value={teacherId}
         onChange={event => setTeacherId(event.target.value)}
         required
-        disabled={!subjectId}
+        disabled={!levelId || !subjectId}
       >
-        <option value="">{availableTeachers.length ? 'Sélectionner' : 'Aucun enseignant affecté'}</option>
-        {availableTeachers.map(item => <option key={item.id} value={item.id}>{item.last_name} {item.first_name} ({item.employee_number})</option>)}
+        <option value="">{availableTeachers.length ? 'Choisir l’enseignant responsable' : 'Aucun enseignant affecté à cette matière et ce niveau'}</option>
+        {availableTeachers.map(teacher => (
+          <option key={teacher.id} value={teacher.id}>
+            {teacher.last_name} {teacher.first_name} ({teacher.employee_number})
+          </option>
+        ))}
       </select>
     </label>
   </>

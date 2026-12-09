@@ -4,36 +4,44 @@ import { useMemo, useState } from 'react'
 
 type SchoolYear = { id: string; name: string; is_current: boolean }
 type AcademicPeriod = { id: string; name: string; school_year_id: string; is_closed: boolean }
-type SchoolClass = { id: string; name: string; code: string; school_year_id: string }
+type TahfizLevel = { id: string; name: string; name_fr: string | null; code: string }
 type Surah = { id: number; name_fr: string | null; name_ar: string }
-type Teacher = { id: string; first_name: string; last_name: string; job_title: string | null }
+type Teacher = { id: string; first_name: string; last_name: string }
+type Responsibility = { level_id: string; surah_id: number; teacher_id: string }
 
 export function TahfizAssessmentFields({
   years,
   periods,
-  classes,
+  levels,
   surahs,
   teachers,
+  responsibilities,
   initialYearId,
 }: {
   years: SchoolYear[]
   periods: AcademicPeriod[]
-  classes: SchoolClass[]
+  levels: TahfizLevel[]
   surahs: Surah[]
   teachers: Teacher[]
+  responsibilities: Responsibility[]
   initialYearId: string
 }) {
   const [schoolYearId, setSchoolYearId] = useState(initialYearId)
   const [periodId, setPeriodId] = useState('')
-  const [classId, setClassId] = useState('')
+  const [levelId, setLevelId] = useState('')
+  const [surahId, setSurahId] = useState('')
+  const [teacherId, setTeacherId] = useState('')
+
   const availablePeriods = useMemo(
     () => periods.filter(period => period.school_year_id === schoolYearId && !period.is_closed),
     [periods, schoolYearId],
   )
-  const availableClasses = useMemo(
-    () => classes.filter(item => item.school_year_id === schoolYearId),
-    [classes, schoolYearId],
+  const responsibleTeacherIds = new Set(
+    responsibilities
+      .filter(item => item.level_id === levelId && String(item.surah_id) === surahId)
+      .map(item => item.teacher_id),
   )
+  const availableTeachers = teachers.filter(teacher => responsibleTeacherIds.has(teacher.id))
 
   return <>
     <label className="field">
@@ -45,7 +53,9 @@ export function TahfizAssessmentFields({
         onChange={event => {
           setSchoolYearId(event.target.value)
           setPeriodId('')
-          setClassId('')
+          setLevelId('')
+          setSurahId('')
+          setTeacherId('')
         }}
         required
       >
@@ -68,21 +78,37 @@ export function TahfizAssessmentFields({
       </select>
     </label>
     <label className="field">
-      <span className="label">Classe</span>
+      <span className="label">Classe / Niveau Tahfiz</span>
       <select
         className="select"
-        name="classId"
-        value={classId}
-        onChange={event => setClassId(event.target.value)}
+        name="levelId"
+        value={levelId}
+        onChange={event => {
+          setLevelId(event.target.value)
+          setTeacherId('')
+        }}
         required
       >
-        <option value="">{availableClasses.length ? 'Choisir une classe' : 'Aucune classe disponible pour cette année'}</option>
-        {availableClasses.map(item => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
+        <option value="">{levels.length ? 'Choisir un niveau Tahfiz' : 'Aucun niveau Tahfiz actif disponible'}</option>
+        {levels.map(level => (
+          <option key={level.id} value={level.id}>
+            {level.name_fr ? `${level.name_fr} / ` : ''}{level.name} ({level.code})
+          </option>
+        ))}
       </select>
     </label>
     <label className="field">
       <span className="label">Matière / sourate</span>
-      <select className="select" name="surahId" required defaultValue="">
+      <select
+        className="select"
+        name="surahId"
+        value={surahId}
+        onChange={event => {
+          setSurahId(event.target.value)
+          setTeacherId('')
+        }}
+        required
+      >
         <option value="">Sélectionner une sourate</option>
         {surahs.map(surah => (
           <option key={surah.id} value={surah.id}>
@@ -93,12 +119,19 @@ export function TahfizAssessmentFields({
       <span className="field-hint">La sourate choisie sert de matière pour l’évaluation Tahfiz.</span>
     </label>
     <label className="field">
-      <span className="label">Enseignant</span>
-      <select className="select" name="teacherId" required defaultValue="">
-        <option value="">Sélectionner</option>
-        {teachers.map(teacher => (
+      <span className="label">Enseignant responsable Tahfiz</span>
+      <select
+        className="select"
+        name="teacherId"
+        value={teacherId}
+        onChange={event => setTeacherId(event.target.value)}
+        required
+        disabled={!levelId || !surahId}
+      >
+        <option value="">{availableTeachers.length ? 'Choisir l’enseignant responsable' : 'Aucun enseignant affecté à cette sourate et ce niveau'}</option>
+        {availableTeachers.map(teacher => (
           <option key={teacher.id} value={teacher.id}>
-            {teacher.last_name} {teacher.first_name}{teacher.job_title ? ` — ${teacher.job_title}` : ''}
+            {teacher.last_name} {teacher.first_name}
           </option>
         ))}
       </select>

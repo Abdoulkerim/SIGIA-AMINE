@@ -59,3 +59,9 @@
 042 | 20261205171100_tahfiz_class_assessments.sql | Ajoute les évaluations Tahfiz par classe avec saisie et publication des notes.
 043 | 20261205181500_specialized_bulk_assignment_and_tahfiz_names.sql | Ajoute les niveaux Tahfiz bilingues, les noms arabes et les affectations groupées.
 044 | 20261205190000_wushu_class_assessments.sql | Ajoute les évaluations Wushu par groupe avec saisie et publication des notes.
+045 | 20261206170000_specialized_level_assessments.sql | Relie les évaluations Arabe et Tahfiz aux niveaux spécialisés et à leurs enseignants responsables.
+046 | 20261206180000_class_session_attendance.sql | Ajoute l’enregistrement transactionnel des séances et présences par classe en Arabe, Tahfiz et Wushu.
+047 | 20261209150700_teacher_assignments_list_order_index.sql | Accélère le tri et la pagination de la liste des affectations par établissement et année scolaire.
+048 | 20261209154800_finalize_enrollment_pending_transition.sql | Corrige la finalisation des inscriptions en appliquant les transitions pending → approved → enrolled.
+049 | 20261209161600_specialized_subject_teacher_assignments.sql | Ajoute les catalogues et affectations de matières/enseignants par niveau Arabe, niveau Tahfiz ou groupe Wushu.
+050 | 20261209183000_include_unstaged_tahfiz_levels.sql | Conserve visibles les niveaux Tahfiz sans cycle dans les formulaires et affectations autorisés.

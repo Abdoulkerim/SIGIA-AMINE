@@ -19,29 +19,49 @@ type WushuGroup = {
   teacher_first_name: string | null
   teacher_last_name: string | null
 }
+type WushuSubject = { id: string; name: string }
+type WushuAssignment = {
+  group_id: string
+  subject_id: string
+  teacher_id: string
+  first_name: string
+  last_name: string
+}
 
 export function WushuAssessmentFields({
   years,
   periods,
   groups,
+  subjects,
+  assignments,
   initialYearId,
 }: {
   years: SchoolYear[]
   periods: AcademicPeriod[]
   groups: WushuGroup[]
+  subjects: WushuSubject[]
+  assignments: WushuAssignment[]
   initialYearId: string
 }) {
   const [schoolYearId, setSchoolYearId] = useState(initialYearId)
   const [periodId, setPeriodId] = useState('')
   const [groupId, setGroupId] = useState('')
+  const [subjectId, setSubjectId] = useState('')
+  const [teacherId, setTeacherId] = useState('')
   const [evaluationDate, setEvaluationDate] = useState('')
 
   const availablePeriods = useMemo(
     () => periods.filter(period => period.school_year_id === schoolYearId && !period.is_closed),
     [periods, schoolYearId],
   )
-  const selectedGroup = groups.find(group => group.id === groupId)
   const selectedPeriod = availablePeriods.find(period => period.id === periodId)
+  const selectedSubject = subjects.find(subject => subject.id === subjectId)
+  const availableSubjects = subjects.filter(subject =>
+    assignments.some(assignment => assignment.group_id === groupId && assignment.subject_id === subject.id),
+  )
+  const availableTeachers = assignments.filter(assignment =>
+    assignment.group_id === groupId && assignment.subject_id === subjectId,
+  )
 
   return (
     <>
@@ -87,38 +107,62 @@ export function WushuAssessmentFields({
           className="select"
           name="groupId"
           value={groupId}
-          onChange={event => setGroupId(event.target.value)}
+          onChange={event => {
+            setGroupId(event.target.value)
+            setSubjectId('')
+            setTeacherId('')
+          }}
           required
         >
           <option value="">Choisir un groupe</option>
           {groups.map(group => (
-            <option key={group.id} value={group.id} disabled={!group.teacher_id}>
+            <option key={group.id} value={group.id}>
               {group.name}{group.level ? ` · ${group.level}` : ''}
-              {!group.teacher_id ? ' · aucun coach affecté' : ''}
             </option>
           ))}
         </select>
       </label>
       <label className="field">
         <span className="label">Matière / Domaine technique</span>
-        <input
-          className="input"
-          name="skillArea"
-          placeholder="Ex. Tao imposé, combat, technique"
-          maxLength={160}
+        <select
+          className="select"
+          name="subjectId"
+          value={subjectId}
+          onChange={event => {
+            setSubjectId(event.target.value)
+            setTeacherId('')
+          }}
           required
-        />
+          disabled={!groupId}
+        >
+          <option value="">
+            {availableSubjects.length ? 'Choisir une matière Wushu' : 'Aucune matière affectée à ce groupe'}
+          </option>
+          {availableSubjects.map(subject => (
+            <option key={subject.id} value={subject.id}>{subject.name}</option>
+          ))}
+        </select>
+        <input type="hidden" name="skillArea" value={selectedSubject?.name ?? ''} />
       </label>
       <label className="field">
-        <span className="label">Enseignant / Coach</span>
-        <input
-          className="input"
-          value={selectedGroup?.teacher_id
-            ? `${selectedGroup.teacher_last_name} ${selectedGroup.teacher_first_name}`
-            : groupId ? 'Aucun coach affecté à ce groupe' : 'Choisissez d’abord un groupe'}
-          readOnly
-        />
-        <input type="hidden" name="teacherId" value={selectedGroup?.teacher_id ?? ''} />
+        <span className="label">Enseignant responsable / Coach</span>
+        <select
+          className="select"
+          name="teacherId"
+          value={teacherId}
+          onChange={event => setTeacherId(event.target.value)}
+          disabled={!groupId || !subjectId}
+          required
+        >
+          <option value="">
+            {availableTeachers.length ? 'Choisir le coach affecté' : 'Aucun coach affecté à cette matière et ce groupe'}
+          </option>
+          {availableTeachers.map(assignment => (
+            <option key={assignment.teacher_id} value={assignment.teacher_id}>
+              {assignment.last_name} {assignment.first_name}
+            </option>
+          ))}
+        </select>
       </label>
       <input type="hidden" name="evaluationDate" value={evaluationDate} />
       <label className="field">
