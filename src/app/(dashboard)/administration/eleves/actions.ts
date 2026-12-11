@@ -131,10 +131,10 @@ export async function deleteStudent(formData: FormData) {
 
 export async function updateStudent(formData: FormData) {
   const context = await getCurrentUserContext()
-  const schoolId = context?.profile.school_id
+  const userId = context?.profile.id
   const studentId = String(formData.get('studentId') ?? '')
 
-  if (!schoolId) redirect('/login')
+  if (!userId) redirect('/login')
 
   const parsed = studentUpdateSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) {
@@ -144,13 +144,31 @@ export async function updateStudent(formData: FormData) {
   const supabase = await createClient()
   const { data: currentStudent, error: currentStudentError } = await supabase
     .from('students')
-    .select('emergency_contact, photo_url')
+    .select('school_id,emergency_contact,photo_url')
     .eq('id', parsed.data.studentId)
-    .eq('school_id', schoolId)
-    .single()
+    .maybeSingle()
 
   if (currentStudentError || !currentStudent) {
     redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent('Dossier introuvable ou accès non autorisé.')}`)
+  }
+
+  const schoolId = currentStudent.school_id
+  const { data: roleAssignments, error: roleAssignmentsError } = await supabase
+    .from('user_roles')
+    .select('school_id,roles(role_permissions(permissions(code)))')
+    .eq('user_id', userId)
+    .eq('is_active', true)
+    .or(`school_id.is.null,school_id.eq.${schoolId}`)
+
+  if (roleAssignmentsError) {
+    redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent('Impossible de vérifier les droits de modification.')}`)
+  }
+
+  const canManageStudents = context.roles.some(({ code }) => code === 'super_admin') || (roleAssignments ?? []).some((assignment: any) =>
+    (assignment.roles?.role_permissions ?? []).some((item: any) => item.permissions?.code === 'students.manage'),
+  )
+  if (!canManageStudents) {
+    redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent('La permission « Gérer élèves » est requise pour modifier ce dossier.')}`)
   }
 
   const currentEmergencyContact = currentStudent.emergency_contact
@@ -177,7 +195,7 @@ export async function updateStudent(formData: FormData) {
   const removePhoto = formData.get('removePhoto') === 'true'
   const nextPhotoPath = uploadedPhotoPath ?? (removePhoto ? null : currentStudent.photo_url)
 
-  const { error } = await supabase
+  const { data: updatedStudent, error } = await supabase
     .from('students')
     .update({
       student_number: parsed.data.studentNumber,
@@ -200,11 +218,15 @@ export async function updateStudent(formData: FormData) {
     .eq('id', parsed.data.studentId)
     .eq('school_id', schoolId)
     .select('id')
-    .single()
+    .maybeSingle()
 
   if (error) {
     await removeUploadedPhoto(supabase, uploadedPhotoPath)
     redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent(error.message)}`)
+  }
+  if (!updatedStudent) {
+    await removeUploadedPhoto(supabase, uploadedPhotoPath)
+    redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent('Aucune modification enregistrée. Vérifiez que vous gérez le cycle de cet élève.')}`)
   }
 
   if ((uploadedPhotoPath || removePhoto) && currentStudent.photo_url && !/^https?:\/\//i.test(currentStudent.photo_url) && currentStudent.photo_url.startsWith(`${schoolId}/`)) {

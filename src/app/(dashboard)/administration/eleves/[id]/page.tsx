@@ -33,8 +33,11 @@ export default async function StudentDossierPage({
   const current = dossier.current_enrollment
   const { data: studentExtra } = await supabase.from('students').select('blood_group').eq('id', id).eq('school_id', dossier.student.school_id).maybeSingle()
   const { data: roleAssignments } = context?.profile.id
-    ? await supabase.from('user_roles').select('roles(role_permissions(permissions(code)))').eq('user_id', context.profile.id).eq('is_active', true)
+    ? await supabase.from('user_roles').select('school_id,roles(role_permissions(permissions(code)))').eq('user_id', context.profile.id).eq('is_active', true).or(`school_id.is.null,school_id.eq.${dossier.student.school_id}`)
     : { data: [] }
+  const canManageStudents = context?.roles.some(({ code }) => code === 'super_admin') || (roleAssignments ?? []).some((assignment: any) =>
+    (assignment.roles?.role_permissions ?? []).some((item: any) => item.permissions?.code === 'students.manage'),
+  )
   const canManageEnrollment = context?.roles.some(({ code }) => code === 'super_admin') || (roleAssignments ?? []).some((assignment: any) =>
     (assignment.roles?.role_permissions ?? []).some((item: any) => item.permissions?.code === 'enrollments.manage'),
   )
@@ -110,6 +113,7 @@ export default async function StudentDossierPage({
 
       <form action={updateStudent}>
         <input type="hidden" name="studentId" value={student.id} />
+        <fieldset disabled={!canManageStudents} style={{ border: 0, margin: 0, minWidth: 0, padding: 0 }}>
         <section className="grid grid-2">
           <article className="card">
             <h2>Identité</h2>
@@ -142,8 +146,11 @@ export default async function StudentDossierPage({
             <div className="field"><label className="label" htmlFor="medicalNotes">Observations médicales</label><textarea className="input" id="medicalNotes" name="medicalNotes" rows={4} defaultValue={student.medical_notes ?? ''} maxLength={5000} /></div>
           </article>
         </section>
+        </fieldset>
         <div className="actions" style={{ marginTop: 16 }}>
-          <button className="button button-primary" type="submit">Enregistrer le dossier</button>
+          {canManageStudents
+            ? <button className="button button-primary" type="submit">Enregistrer le dossier</button>
+            : <p className="page-subtitle">La modification nécessite la permission « Gérer élèves » dans cet établissement.</p>}
         </div>
       </form>
 

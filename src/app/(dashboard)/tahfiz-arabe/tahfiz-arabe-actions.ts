@@ -586,6 +586,55 @@ export async function assignArabicSubjectTeacher(formData: FormData) {
   redirect(`${base}?assigned=1`)
 }
 
+export async function createArabicTeacher(formData: FormData) {
+  const parsed = z.object({
+    employeeNumber: z.string().trim().min(1).max(50),
+    firstName: z.string().trim().min(1).max(120),
+    lastName: z.string().trim().min(1).max(120),
+    phone: z.string().trim().max(50),
+    email: z.string().trim().max(254).refine((value) => !value || z.email().safeParse(value).success),
+    diploma: z.string().trim().max(255),
+  }).safeParse({
+    employeeNumber: formData.get('employeeNumber'),
+    firstName: formData.get('firstName'),
+    lastName: formData.get('lastName'),
+    phone: formData.get('phone') ?? '',
+    email: formData.get('email') ?? '',
+    diploma: formData.get('diploma') ?? '',
+  })
+  const base = '/tahfiz-arabe/arabe/affectations'
+  if (!parsed.success) fail(base, 'Vérifiez les informations de l’enseignant Arabe.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('create_arabic_teacher', {
+    p_employee_number: parsed.data.employeeNumber,
+    p_first_name: parsed.data.firstName,
+    p_last_name: parsed.data.lastName.toLocaleUpperCase('fr-FR'),
+    p_phone: parsed.data.phone || null,
+    p_email: parsed.data.email || null,
+    p_diploma: parsed.data.diploma || null,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?teacherCreated=1`)
+}
+
+export async function addExistingArabicTeacher(formData: FormData) {
+  const employeeId = uuid.safeParse(formData.get('employeeId'))
+  const base = '/tahfiz-arabe/arabe/affectations'
+  if (!employeeId.success) fail(base, 'Sélectionnez un enseignant valide.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('add_existing_arabic_teacher', {
+    p_employee_id: employeeId.data,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?teacherAdded=1`)
+}
+
 export async function setArabicSubjectTeacherAssignmentActive(formData: FormData) {
   const parsed = z.object({
     assignmentId: uuid,
@@ -606,6 +655,27 @@ export async function setArabicSubjectTeacherAssignmentActive(formData: FormData
   revalidatePath('/tahfiz-arabe/arabe/affectations')
   revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
   redirect(`${base}?updated=1`)
+}
+
+export async function deleteArabicSubjectTeacherAssignment(formData: FormData) {
+  const parsed = z.object({
+    assignmentId: uuid,
+    confirmation: z.literal('on'),
+  }).safeParse({
+    assignmentId: formData.get('assignmentId'),
+    confirmation: formData.get('confirmation'),
+  })
+  const base = '/tahfiz-arabe/arabe/affectations'
+  if (!parsed.success) fail(base, 'Confirmez la suppression de cette affectation.')
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('delete_arabic_level_subject_teacher_assignment', {
+    p_assignment_id: parsed.data.assignmentId,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?deleted=1`)
 }
 
 export async function assignTahfizSurahTeacher(formData: FormData) {

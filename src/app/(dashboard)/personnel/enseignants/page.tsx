@@ -15,9 +15,8 @@ export default async function TeachersPage({
 
   const { data: teachers, error } = await supabase
     .from('employees')
-    .select('id, employee_number, first_name, last_name, gender, phone, email, qualification, status, teacher_profiles(speciality, pedagogical_role)')
+    .select('id, employee_number, first_name, last_name, gender, phone, email, qualification, status, teacher_profiles!inner(speciality, pedagogical_role)')
     .eq('school_id', context.profile.school_id)
-    .not('teacher_profiles', 'is', null)
     .order('last_name')
     .order('first_name')
 

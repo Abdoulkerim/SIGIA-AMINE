@@ -13,23 +13,30 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   if (!context?.profile.school_id) return null
 
   const params = await searchParams
-  const sortAscending = params.sort === 'matricule-asc'
+  const sort = (['nom-asc', 'nom-desc', 'matricule-asc', 'matricule-desc'] as const)
+    .find((option) => option === params.sort) ?? 'matricule-desc'
+  const sortByName = sort === 'nom-asc' || sort === 'nom-desc'
+  const sortAscending = sort === 'nom-asc' || sort === 'matricule-asc'
   const supabase = await createClient()
   const [{ data: years }, { data: students, error }] = await Promise.all([supabase
     .from('school_years').select('id,name,is_current').eq('school_id', context.profile.school_id).order('start_date', { ascending: false }), supabase
     .from('students')
     .select('id, student_number, first_name, last_name, gender, date_of_birth, residence_type, status')
     .eq('school_id', context.profile.school_id)
-    .order('student_number', { ascending: sortAscending })
-    .order('last_name', { ascending: true })
-    .order('first_name', { ascending: true })
+    .order(sortByName ? 'last_name' : 'student_number', { ascending: sortAscending })
+    .order(sortByName ? 'first_name' : 'last_name', { ascending: sortByName ? sortAscending : true })
+    .order(sortByName ? 'student_number' : 'first_name', { ascending: true })
     .limit(1000)])
   const currentYear = years?.find((year) => year.is_current) ?? years?.[0]
   const { data: classes } = currentYear ? await supabase.from('classes').select('id,name,code').eq('school_id', context.profile.school_id).eq('school_year_id', currentYear.id).order('name') : { data: [] }
   const { data: enrollments } = currentYear ? await supabase.from('enrollments').select('student_id,class_id,classes(name,code)').eq('school_id', context.profile.school_id).eq('school_year_id', currentYear.id).eq('status','enrolled') : { data: [] }
   const classByStudent = new Map((enrollments ?? []).map((row: any) => [row.student_id, row.classes?.name ?? '—']))
   const shownStudents = (students ?? []).filter((student) => !params.classId || (enrollments ?? []).some((row: any) => row.student_id === student.id && row.class_id === params.classId))
-  const lastStudentNumber = sortAscending ? shownStudents[shownStudents.length - 1]?.student_number : shownStudents[0]?.student_number
+  const lastStudentNumber = sortByName
+    ? undefined
+    : sortAscending
+      ? shownStudents[shownStudents.length - 1]?.student_number
+      : shownStudents[0]?.student_number
 
   return (
     <main className="page">
@@ -50,7 +57,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       <section className="card" style={{ marginBottom: 16 }}>
         <form method="get" className="grid grid-4">
           <label className="field"><span className="label">Classe — {currentYear?.name ?? 'année actuelle'}</span><select className="select" name="classId" defaultValue={params.classId ?? ''}><option value="">Tous les élèves</option>{(classes ?? []).map((item: any) => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}</select></label>
-          <label className="field"><span className="label">Ordre des matricules</span><select className="select" name="sort" defaultValue={sortAscending ? 'matricule-asc' : 'matricule-desc'}><option value="matricule-desc">Dernier matricule en premier</option><option value="matricule-asc">Premier matricule en premier</option></select></label>
+          <label className="field"><span className="label">Ordre d’affichage</span><select className="select" name="sort" defaultValue={sort}><option value="matricule-desc">Dernier matricule en premier</option><option value="matricule-asc">Premier matricule en premier</option><option value="nom-asc">Nom : A à Z</option><option value="nom-desc">Nom : Z à A</option></select></label>
           <div className="field"><span className="label">Élèves affichés</span><span>{shownStudents.length}</span></div>
           <div className="field" style={{ alignSelf: 'end' }}><button className="button button-secondary" type="submit">Afficher</button></div>
         </form>

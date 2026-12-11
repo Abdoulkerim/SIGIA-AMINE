@@ -65,3 +65,8 @@
 048 | 20261209154800_finalize_enrollment_pending_transition.sql | Corrige la finalisation des inscriptions en appliquant les transitions pending → approved → enrolled.
 049 | 20261209161600_specialized_subject_teacher_assignments.sql | Ajoute les catalogues et affectations de matières/enseignants par niveau Arabe, niveau Tahfiz ou groupe Wushu.
 050 | 20261209183000_include_unstaged_tahfiz_levels.sql | Conserve visibles les niveaux Tahfiz sans cycle dans les formulaires et affectations autorisés.
+051 | 20261209193000_repair_arabic_subject_catalog_rpcs.sql | Rétablit les RPC Arabe de consultation, création et activation du catalogue de matières.
+052 | 20261209195000_repair_tahfiz_level_display_columns.sql | Restaure les colonnes d’affichage des niveaux et profils Tahfiz.
+053 | 20261211210000_allow_it_admin_to_manage_user_cycles.sql | Autorise l’administrateur IT à modifier le cycle des comptes dans son périmètre.
+054 | 20261211211700_allow_student_managers_cross_stage_dossier_updates.sql | Autorise la modification du dossier élève aux responsables habilités, sans contourner le périmètre scolaire.
+055 | 20261211213300_arabic_teacher_directory_and_assignment_deletion.sql | Ajoute la gestion des enseignants Arabe et la suppression sécurisée de leurs affectations.

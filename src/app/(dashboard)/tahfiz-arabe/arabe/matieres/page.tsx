@@ -17,9 +17,8 @@ export default async function ArabicSubjectsPage({
   searchParams: Promise<{ error?: string; created?: string; updated?: string }>
 }) {
   const [params, supabase] = await Promise.all([searchParams, createClient()])
-  const { data, error } = await (supabase as any).rpc('get_arabic_level_assessment_form_options')
-  const options = (data ?? {}) as { subjects?: Subject[] }
-  const subjects = Array.isArray(options.subjects) ? options.subjects : []
+  const { data, error } = await (supabase as any).rpc('get_arabic_subject_catalog')
+  const subjects = (Array.isArray(data) ? data : []) as Subject[]
 
   return (
     <main className="page">
