@@ -517,22 +517,25 @@ export async function createArabicClassAssessment(formData: FormData) {
 export async function createArabicSubject(formData: FormData) {
   const parsed = z.object({
     code: z.string().trim().min(1).max(50),
-    name: z.string().trim().min(1).max(120),
+    nameFr: z.string().trim().min(1).max(120),
+    nameAr: z.string().trim().min(1).max(120),
     weeklyHours: z.coerce.number().positive().optional(),
     description: z.string().trim().max(1000).optional(),
   }).safeParse({
     code: formData.get('code'),
-    name: formData.get('name'),
+    nameFr: formData.get('nameFr'),
+    nameAr: formData.get('nameAr'),
     weeklyHours: formData.get('weeklyHours') || undefined,
     description: formData.get('description') || undefined,
   })
   const base = '/tahfiz-arabe/arabe/matieres'
-  if (!parsed.success) fail(base, 'Vérifiez le code, le nom et le volume horaire de la matière.')
+  if (!parsed.success) fail(base, 'Vérifiez le code, les noms français et arabe et le volume horaire.')
 
   const supabase = await createClient()
-  const { error } = await (supabase as any).rpc('create_arabic_subject', {
+  const { error } = await (supabase as any).rpc('create_arabic_subject_bilingual', {
     p_code: parsed.data.code,
-    p_name: parsed.data.name,
+    p_name_fr: parsed.data.nameFr,
+    p_name_ar: parsed.data.nameAr,
     p_weekly_hours: parsed.data.weeklyHours ?? null,
     p_description: parsed.data.description ?? null,
   })
@@ -540,6 +543,65 @@ export async function createArabicSubject(formData: FormData) {
   revalidatePath('/tahfiz-arabe/arabe')
   revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
   redirect(`${base}?created=1`)
+}
+
+export async function updateArabicSubject(formData: FormData) {
+  const parsed = z.object({
+    subjectId: uuid,
+    code: z.string().trim().min(1).max(50),
+    nameFr: z.string().trim().min(1).max(120),
+    nameAr: z.string().trim().min(1).max(120),
+    weeklyHours: z.coerce.number().positive().optional(),
+    description: z.string().trim().max(1000).optional(),
+  }).safeParse({
+    subjectId: formData.get('subjectId'),
+    code: formData.get('code'),
+    nameFr: formData.get('nameFr'),
+    nameAr: formData.get('nameAr'),
+    weeklyHours: formData.get('weeklyHours') || undefined,
+    description: formData.get('description') || undefined,
+  })
+  const base = '/tahfiz-arabe/arabe/matieres'
+  if (!parsed.success) fail(base, 'Vérifiez le code, les noms français et arabe et le volume horaire.')
+
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('update_arabic_subject_bilingual', {
+    p_subject_id: parsed.data.subjectId,
+    p_code: parsed.data.code,
+    p_name_fr: parsed.data.nameFr,
+    p_name_ar: parsed.data.nameAr,
+    p_weekly_hours: parsed.data.weeklyHours ?? null,
+    p_description: parsed.data.description ?? null,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath(base)
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?updated=1`)
+}
+
+export async function deleteArabicSubject(formData: FormData) {
+  const parsed = z.object({
+    subjectId: uuid,
+    confirmation: z.literal('on'),
+  }).safeParse({
+    subjectId: formData.get('subjectId'),
+    confirmation: formData.get('confirmation'),
+  })
+  const base = '/tahfiz-arabe/arabe/matieres'
+  if (!parsed.success) fail(base, 'Confirmez la suppression de cette matière.')
+
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('delete_arabic_subject', {
+    p_subject_id: parsed.data.subjectId,
+  })
+  if (error) fail(base, error.message)
+  revalidatePath('/tahfiz-arabe/arabe')
+  revalidatePath(base)
+  revalidatePath('/tahfiz-arabe/arabe/affectations')
+  revalidatePath('/tahfiz-arabe/arabe/evaluations/nouveau')
+  redirect(`${base}?deleted=1`)
 }
 
 export async function setArabicSubjectActive(formData: FormData) {

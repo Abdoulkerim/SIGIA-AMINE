@@ -32,12 +32,13 @@ export default async function StudentDossierPage({
   const supabase = await createClient()
   const current = dossier.current_enrollment
   const { data: studentExtra } = await supabase.from('students').select('blood_group').eq('id', id).eq('school_id', dossier.student.school_id).maybeSingle()
+  const { data: canManageStudentsResult, error: canManageStudentsError } = context?.profile.id
+    ? await supabase.rpc('can_manage_student_dossier', { p_student_id: id })
+    : { data: false, error: null }
   const { data: roleAssignments } = context?.profile.id
     ? await supabase.from('user_roles').select('school_id,roles(role_permissions(permissions(code)))').eq('user_id', context.profile.id).eq('is_active', true).or(`school_id.is.null,school_id.eq.${dossier.student.school_id}`)
     : { data: [] }
-  const canManageStudents = context?.roles.some(({ code }) => code === 'super_admin') || (roleAssignments ?? []).some((assignment: any) =>
-    (assignment.roles?.role_permissions ?? []).some((item: any) => item.permissions?.code === 'students.manage'),
-  )
+  const canManageStudents = canManageStudentsResult === true
   const canManageEnrollment = context?.roles.some(({ code }) => code === 'super_admin') || (roleAssignments ?? []).some((assignment: any) =>
     (assignment.roles?.role_permissions ?? []).some((item: any) => item.permissions?.code === 'enrollments.manage'),
   )
@@ -87,6 +88,7 @@ export default async function StudentDossierPage({
       </div>
 
       {query.error ? <p className="error">{query.error}</p> : null}
+      {canManageStudentsError ? <p className="error">Impossible de vérifier les droits de modification du dossier élève : {canManageStudentsError.message}</p> : null}
       {query.saved === '1' ? <p className="success">Le dossier élève a été enregistré.</p> : null}
 
       <section className="grid grid-3" style={{ marginBottom: 16 }}>

@@ -153,20 +153,12 @@ export async function updateStudent(formData: FormData) {
   }
 
   const schoolId = currentStudent.school_id
-  const { data: roleAssignments, error: roleAssignmentsError } = await supabase
-    .from('user_roles')
-    .select('school_id,roles(role_permissions(permissions(code)))')
-    .eq('user_id', userId)
-    .eq('is_active', true)
-    .or(`school_id.is.null,school_id.eq.${schoolId}`)
-
-  if (roleAssignmentsError) {
+  const { data: canManageStudents, error: permissionError } = await supabase.rpc('can_manage_student_dossier', {
+    p_student_id: parsed.data.studentId,
+  })
+  if (permissionError) {
     redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent('Impossible de vérifier les droits de modification.')}`)
   }
-
-  const canManageStudents = context.roles.some(({ code }) => code === 'super_admin') || (roleAssignments ?? []).some((assignment: any) =>
-    (assignment.roles?.role_permissions ?? []).some((item: any) => item.permissions?.code === 'students.manage'),
-  )
   if (!canManageStudents) {
     redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent('La permission « Gérer élèves » est requise pour modifier ce dossier.')}`)
   }

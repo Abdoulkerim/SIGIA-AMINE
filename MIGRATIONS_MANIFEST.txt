@@ -70,3 +70,7 @@
 053 | 20261211210000_allow_it_admin_to_manage_user_cycles.sql | Autorise l’administrateur IT à modifier le cycle des comptes dans son périmètre.
 054 | 20261211211700_allow_student_managers_cross_stage_dossier_updates.sql | Autorise la modification du dossier élève aux responsables habilités, sans contourner le périmètre scolaire.
 055 | 20261211213300_arabic_teacher_directory_and_assignment_deletion.sql | Ajoute la gestion des enseignants Arabe et la suppression sécurisée de leurs affectations.
+056 | 20261211221100_manage_arabic_subject_catalog.sql | Permet de modifier et supprimer les matières Arabe sans contourner les permissions de l’établissement.
+057 | 20261212162000_repair_enrollment_finalization_status_transition.sql | Corrige la finalisation des inscriptions en appliquant les transitions pending → approved → enrolled.
+058 | 20261212163500_restore_student_dossier_management_permissions.sql | Autorise les rôles confirmés à gérer les dossiers élèves et rétablit les dérogations de permissions.
+059 | 20261212170500_add_bilingual_arabic_subject_names.sql | Ajoute les noms français et arabe aux matières et adapte leur création, modification et catalogue.
