@@ -28,10 +28,13 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     .order(sortByName ? 'student_number' : 'first_name', { ascending: true })
     .limit(1000)])
   const currentYear = years?.find((year) => year.is_current) ?? years?.[0]
-  const { data: classes } = currentYear ? await supabase.from('classes').select('id,name,code').eq('school_id', context.profile.school_id).eq('school_year_id', currentYear.id).order('name') : { data: [] }
-  const { data: enrollments } = currentYear ? await supabase.from('enrollments').select('student_id,class_id,classes(name,code)').eq('school_id', context.profile.school_id).eq('school_year_id', currentYear.id).eq('status','enrolled') : { data: [] }
-  const classByStudent = new Map((enrollments ?? []).map((row: any) => [row.student_id, row.classes?.name ?? '—']))
-  const shownStudents = (students ?? []).filter((student) => !params.classId || (enrollments ?? []).some((row: any) => row.student_id === student.id && row.class_id === params.classId))
+  const { data: classes, error: classesError } = currentYear ? await supabase.from('classes').select('id,name,code').eq('school_id', context.profile.school_id).eq('school_year_id', currentYear.id).order('name') : { data: [], error: null }
+  const { data: enrollments, error: enrollmentError } = currentYear
+    ? await (supabase as any).rpc('get_student_class_roster', { p_school_year_id: currentYear.id })
+    : { data: [], error: null }
+  const rosterRows = (enrollments ?? []) as Array<{ student_id: string; class_id: string; class_name: string | null }>
+  const classByStudent = new Map<string, string>(rosterRows.map((row): [string, string] => [row.student_id, row.class_name ?? '—']))
+  const shownStudents = (students ?? []).filter((student) => !params.classId || rosterRows.some((row) => row.student_id === student.id && row.class_id === params.classId))
   const lastStudentNumber = sortByName
     ? undefined
     : sortAscending
@@ -53,6 +56,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       {params.deleted ? <p className="success">Élève supprimé définitivement.</p> : null}
       {params.error ? <p className="error">{params.error}</p> : null}
       {error ? <p className="error">Erreur de lecture : {error.message}</p> : null}
+      {classesError ? <p className="error">Impossible de charger les classes : {classesError.message}</p> : null}
+      {enrollmentError ? <p className="error">Impossible de charger les élèves par classe : {enrollmentError.message}</p> : null}
 
       <section className="card" style={{ marginBottom: 16 }}>
         <form method="get" className="grid grid-4">
@@ -65,13 +70,13 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       {lastStudentNumber ? <p className="page-subtitle">Dernier matricule affiché : <strong>{lastStudentNumber}</strong></p> : null}
       <ReportActions title={`Liste des élèves${params.classId ? ` — ${(classes ?? []).find((item: any) => item.id === params.classId)?.name ?? ''}` : ''}`} fileName="liste-eleves" headers={['Matricule', 'Nom', 'Prénom', 'Classe', 'Genre', 'Naissance', 'Régime', 'Statut']} rows={shownStudents.map((student) => [student.student_number, student.last_name.toLocaleUpperCase('fr-FR'), student.first_name.toLocaleUpperCase('fr-FR'), classByStudent.get(student.id) ?? 'Non inscrit', genderLabel(student.gender), student.date_of_birth, student.residence_type, student.status])} />
 
-      {!shownStudents.length ? (
+      {!enrollmentError && !shownStudents.length ? (
         <section className="card empty">
-          <h2 style={{ marginTop: 0, color: 'var(--text)' }}>Aucun élève enregistré</h2>
-          <p>Le seed officiel ne contient volontairement aucune donnée personnelle. Commence par créer le premier dossier.</p>
+          <h2 style={{ marginTop: 0, color: 'var(--text)' }}>{params.classId ? 'Aucun élève inscrit dans cette classe' : 'Aucun élève enregistré'}</h2>
+          <p>{params.classId ? 'Aucun élève n’est inscrit dans cette classe pour l’année scolaire sélectionnée.' : 'Le seed officiel ne contient volontairement aucune donnée personnelle. Commence par créer le premier dossier.'}</p>
           <Link className="button button-primary" href="/administration/eleves/nouveau">Créer le premier dossier</Link>
         </section>
-      ) : (
+      ) : !enrollmentError && (
         <section className="table-wrap">
           <table>
             <thead>

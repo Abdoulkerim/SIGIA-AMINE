@@ -74,3 +74,4 @@
 057 | 20261212162000_repair_enrollment_finalization_status_transition.sql | Corrige la finalisation des inscriptions en appliquant les transitions pending → approved → enrolled.
 058 | 20261212163500_restore_student_dossier_management_permissions.sql | Autorise les rôles confirmés à gérer les dossiers élèves et rétablit les dérogations de permissions.
 059 | 20261212170500_add_bilingual_arabic_subject_names.sql | Ajoute les noms français et arabe aux matières et adapte leur création, modification et catalogue.
+060 | 20261212182900_fix_student_class_roster_visibility.sql | Permet aux utilisateurs autorisés à consulter les dossiers élèves de lire la liste minimale des affectations de classe.
