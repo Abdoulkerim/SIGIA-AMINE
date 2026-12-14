@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { toggleSubjectClassAssignment, updateSubject } from '../../subjects-actions'
 import SubjectClassAssignmentForm from './subject-class-assignment-form'
 
@@ -28,11 +29,11 @@ export default async function SubjectDetailPage({
   const query = await searchParams
   const supabase = await createClient()
 
-  const [{ data: subject, error }, { data: years }, { data: classes }, { data: assignments }] = await Promise.all([
+  const [{ data: subject, error }, { data: years }, { data: classes }, { data: assignments, error: assignmentsError }] = await Promise.all([
     supabase.from('subjects').select('id, code, name, domain, weekly_hours, description, is_active').eq('id', id).eq('school_id', context.profile.school_id).single(),
     supabase.from('school_years').select('id, name, is_current').eq('school_id', context.profile.school_id).order('start_date', { ascending: false }),
     supabase.from('classes').select('id, name, code, school_year_id').eq('school_id', context.profile.school_id).eq('is_active', true).order('name'),
-    supabase.from('subject_class_assignments').select('id, school_year_id, class_id, coefficient_override, weekly_hours_override, is_required, is_active, school_years(name), classes(name,code)').eq('subject_id', id).eq('school_id', context.profile.school_id).order('is_active', { ascending: false }),
+    fetchAllRows(() => supabase.from('subject_class_assignments').select('id, school_year_id, class_id, coefficient_override, weekly_hours_override, is_required, is_active, school_years(name), classes(name,code)').eq('subject_id', id).eq('school_id', context.profile.school_id).order('is_active', { ascending: false }).order('id')),
   ])
 
   if (error || !subject) notFound()
@@ -51,6 +52,7 @@ export default async function SubjectDetailPage({
       {query.assigned ? <p className="success">Matière rattachée à la classe.</p> : null}
       {query.updated ? <p className="success">Modification enregistrée.</p> : null}
       {query.error ? <p className="error">{query.error}</p> : null}
+      {assignmentsError ? <p className="error">Erreur de lecture des rattachements : {assignmentsError.message}</p> : null}
 
       <section className="card" style={{ marginBottom: 16 }}>
         <h2>Informations de la matière</h2>

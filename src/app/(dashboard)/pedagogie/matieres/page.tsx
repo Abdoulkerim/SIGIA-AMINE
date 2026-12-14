@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { toggleSubject } from '../subjects-actions'
 import { ReportActions } from '@/components/reports/report-actions'
 
@@ -14,12 +15,15 @@ export default async function SubjectsPage({
   const params = await searchParams
   const supabase = await createClient()
 
-  const { data: subjects, error } = await supabase
-    .from('subjects')
-    .select('id, code, name, domain, weekly_hours, is_active')
-    .eq('school_id', context.profile.school_id)
-    .order('domain')
-    .order('name')
+  const { data: subjects, error } = await fetchAllRows(() =>
+    supabase
+      .from('subjects')
+      .select('id, code, name, domain, weekly_hours, is_active')
+      .eq('school_id', context.profile.school_id)
+      .order('domain')
+      .order('name')
+      .order('id')
+  )
 
   return (
     <main className="page">
