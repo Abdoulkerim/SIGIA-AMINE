@@ -1,6 +1,6 @@
 begin;
 
-create or replace function public.change_student_class_from_dossier(
+create or replace function app.change_student_class_from_dossier(
   p_student_id uuid,
   p_enrollment_id uuid,
   p_class_id uuid
@@ -53,6 +53,22 @@ begin
       updated_at = now()
   where id = v_enrollment.id;
 end;
+$$;
+
+revoke all on function app.change_student_class_from_dossier(uuid, uuid, uuid) from public, anon;
+grant execute on function app.change_student_class_from_dossier(uuid, uuid, uuid) to authenticated;
+
+create or replace function public.change_student_class_from_dossier(
+  p_student_id uuid,
+  p_enrollment_id uuid,
+  p_class_id uuid
+)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  select app.change_student_class_from_dossier(p_student_id, p_enrollment_id, p_class_id);
 $$;
 
 revoke all on function public.change_student_class_from_dossier(uuid, uuid, uuid) from public, anon;

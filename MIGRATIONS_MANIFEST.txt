@@ -76,4 +76,4 @@
 059 | 20261212170500_add_bilingual_arabic_subject_names.sql | Ajoute les noms français et arabe aux matières et adapte leur création, modification et catalogue.
 060 | 20261212182900_fix_student_class_roster_visibility.sql | Permet aux utilisateurs autorisés à consulter les dossiers élèves de lire la liste minimale des affectations de classe.
 061 | 20261215140000_enrollment_list_order_index.sql | Accelere le tri de la liste des inscriptions par etablissement et date.
-062 | 20261215150000_change_student_class_from_dossier.sql | Permet aux responsables des dossiers eleves de changer la classe depuis le dossier eleve.
+062 | 20261215144955_change_student_class_from_dossier.sql | Permet aux responsables des dossiers eleves de changer la classe depuis le dossier eleve.
