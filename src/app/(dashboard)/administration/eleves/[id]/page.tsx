@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { updateStudent, updateStudentEnrollment } from '../actions'
+import { updateStudent, updateStudentClass, updateStudentEnrollment } from '../actions'
 import { getStudentDossier } from '@/server/services/students/get-student-dossier'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
@@ -42,7 +42,7 @@ export default async function StudentDossierPage({
   const canManageEnrollment = context?.roles.some(({ code }) => code === 'super_admin') || (roleAssignments ?? []).some((assignment: any) =>
     (assignment.roles?.role_permissions ?? []).some((item: any) => item.permissions?.code === 'enrollments.manage'),
   )
-  const { data: classes } = canManageEnrollment && current.school_year_id
+  const { data: classes } = (canManageEnrollment || canManageStudents) && current.school_year_id
     ? await supabase.from('classes').select('id,name,code').eq('school_id', dossier.student.school_id).eq('school_year_id', current.school_year_id).order('name')
     : { data: [] }
   const { data: schoolLife } = await supabase.rpc('get_student_school_life_summary', { p_student_id: id })
@@ -158,12 +158,23 @@ export default async function StudentDossierPage({
 
       <section className="card" style={{ marginTop: 16 }}>
         <h2>Classe actuelle et inscription</h2>
+        {canManageStudents && current.id && current.status !== 'completed' && current.status !== 'cancelled' ? (
+          <form action={updateStudentClass} style={{ marginBottom: 24 }}>
+            <input type="hidden" name="studentId" value={student.id} />
+            <input type="hidden" name="enrollmentId" value={current.id} />
+            <div className="grid grid-2">
+              <div className="field"><label className="label" htmlFor="dossierClassId">Changer la classe</label><select className="select" id="dossierClassId" name="classId" defaultValue={current.class_id ?? ''} required><option value="" disabled>Choisir une classe</option>{(classes ?? []).map((item: any) => <option key={item.id} value={item.id}>{item.name}{item.code ? ' (' + item.code + ')' : ''}</option>)}</select></div>
+              <div className="field" style={{ alignSelf: 'end' }}><button className="button button-primary" type="submit">Enregistrer la classe</button></div>
+            </div>
+            <p className="page-subtitle">Le changement concerne l'annee scolaire {text(current.school_year_name)}. Les regles de capacite de la classe restent appliquees.</p>
+          </form>
+        ) : null}
         {canManageEnrollment && current.id && current.status !== 'completed' ? (
           <form action={updateStudentEnrollment}>
             <input type="hidden" name="studentId" value={student.id} />
             <input type="hidden" name="enrollmentId" value={current.id} />
+            <input type="hidden" name="classId" value={current.class_id ?? ''} />
             <div className="grid grid-3">
-              <div className="field"><label className="label" htmlFor="classId">Classe actuelle</label><select className="select" id="classId" name="classId" defaultValue={current.class_id ?? ''}><option value="">Non affecté</option>{(classes ?? []).map((item: any) => <option key={item.id} value={item.id}>{item.name}{item.code ? ` (${item.code})` : ''}</option>)}</select></div>
               <div className="field"><label className="label" htmlFor="registrationNumber">Numéro d’inscription</label><input className="input" id="registrationNumber" name="registrationNumber" defaultValue={current.registration_number ?? ''} required maxLength={100} /></div>
               <div className="field"><label className="label" htmlFor="enrollmentDate">Date d’inscription</label><input className="input" id="enrollmentDate" name="enrollmentDate" type="date" defaultValue={current.enrollment_date ?? ''} required /></div>
               <div className="field"><label className="label" htmlFor="enrollmentStatus">Statut de l’inscription</label><select className="select" id="enrollmentStatus" name="enrollmentStatus" defaultValue={current.status === 'cancelled' ? 'pending' : current.status ?? 'pending'}>{current.status === 'cancelled' ? <option value="pending">Remettre en attente</option> : <><option value="pending">En attente</option><option value="approved">Approuvée</option><option value="enrolled">Inscrit</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></>}</select></div>

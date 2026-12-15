@@ -51,6 +51,12 @@ const studentEnrollmentUpdateSchema = z.object({
   enrollmentNotes: z.string().trim().max(5000),
 })
 
+const studentClassUpdateSchema = z.object({
+  studentId: z.string().uuid(),
+  enrollmentId: z.string().uuid(),
+  classId: z.string().uuid(),
+})
+
 const PHOTO_BUCKET = 'student-photos'
 const PHOTO_MAX_SIZE = 2 * 1024 * 1024
 const PHOTO_TYPES: Record<string, string> = {
@@ -285,6 +291,30 @@ export async function updateStudentEnrollment(formData: FormData) {
     .eq('school_id', schoolId)
     .select('id')
     .single()
+
+  if (error) {
+    redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent(error.message)}`)
+  }
+
+  revalidatePath('/administration/eleves')
+  revalidatePath(`/administration/eleves/${parsed.data.studentId}`)
+  revalidatePath('/administration/inscriptions')
+  redirect(`/administration/eleves/${parsed.data.studentId}?saved=1`)
+}
+
+export async function updateStudentClass(formData: FormData) {
+  const studentId = String(formData.get('studentId') ?? '')
+  const parsed = studentClassUpdateSchema.safeParse(Object.fromEntries(formData))
+  if (!parsed.success) {
+    redirect(`/administration/eleves/${encodeURIComponent(studentId)}?error=${encodeURIComponent('Choisis une classe valide.')}`)
+  }
+
+  const supabase = await createClient()
+  const { error } = await (supabase as any).rpc('change_student_class_from_dossier', {
+    p_student_id: parsed.data.studentId,
+    p_enrollment_id: parsed.data.enrollmentId,
+    p_class_id: parsed.data.classId,
+  })
 
   if (error) {
     redirect(`/administration/eleves/${encodeURIComponent(parsed.data.studentId)}?error=${encodeURIComponent(error.message)}`)

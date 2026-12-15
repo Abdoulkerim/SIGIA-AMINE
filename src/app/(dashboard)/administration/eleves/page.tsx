@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
@@ -7,6 +8,9 @@ import { StudentDeleteForm } from './student-delete-form'
 function genderLabel(gender: string | null | undefined) {
   return gender === 'male' ? 'Masculin' : gender === 'female' ? 'Féminin' : gender === 'other' ? 'Autre' : '—'
 }
+
+const cycleOrder = ['maternelle', 'primaire', 'secondaire', 'formation', 'autre'] as const
+const cycleLabels: Record<string, string> = { maternelle: 'Maternelle', primaire: 'Primaire', secondaire: 'Secondaire', formation: 'Formation', autre: 'Autre cycle' }
 
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ created?: string; classAssigned?: string; classId?: string; deleted?: string; error?: string; sort?: string }> }) {
   const context = await getCurrentUserContext()
@@ -21,7 +25,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const [{ data: years }, { data: students, error }] = await Promise.all([supabase
     .from('school_years').select('id,name,is_current').eq('school_id', context.profile.school_id).order('start_date', { ascending: false }), supabase
     .from('students')
-    .select('id, student_number, first_name, last_name, gender, date_of_birth, residence_type, status')
+    .select('id, student_number, first_name, last_name, gender, date_of_birth, residence_type, status, education_stage')
     .eq('school_id', context.profile.school_id)
     .order(sortByName ? 'last_name' : 'student_number', { ascending: sortAscending })
     .order(sortByName ? 'first_name' : 'last_name', { ascending: sortByName ? sortAscending : true })
@@ -35,6 +39,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const rosterRows = (enrollments ?? []) as Array<{ student_id: string; class_id: string; class_name: string | null }>
   const classByStudent = new Map<string, string>(rosterRows.map((row): [string, string] => [row.student_id, row.class_name ?? '—']))
   const shownStudents = (students ?? []).filter((student) => !params.classId || rosterRows.some((row) => row.student_id === student.id && row.class_id === params.classId))
+  const cycleGroups = [
+    ...cycleOrder.map((cycle) => ({ cycle, students: shownStudents.filter((student) => student.education_stage === cycle) })),
+    { cycle: 'non-defini', students: shownStudents.filter((student) => !cycleOrder.includes(student.education_stage as typeof cycleOrder[number])) },
+  ].filter((group) => group.students.length > 0)
   const lastStudentNumber = sortByName
     ? undefined
     : sortAscending
@@ -68,7 +76,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         </form>
       </section>
       {lastStudentNumber ? <p className="page-subtitle">Dernier matricule affiché : <strong>{lastStudentNumber}</strong></p> : null}
-      <ReportActions title={`Liste des élèves${params.classId ? ` — ${(classes ?? []).find((item: any) => item.id === params.classId)?.name ?? ''}` : ''}`} fileName="liste-eleves" headers={['Matricule', 'Nom', 'Prénom', 'Classe', 'Genre', 'Naissance', 'Régime', 'Statut']} rows={shownStudents.map((student) => [student.student_number, student.last_name.toLocaleUpperCase('fr-FR'), student.first_name.toLocaleUpperCase('fr-FR'), classByStudent.get(student.id) ?? 'Non inscrit', genderLabel(student.gender), student.date_of_birth, student.residence_type, student.status])} />
+      <ReportActions title={`Liste des élèves${params.classId ? ` — ${(classes ?? []).find((item: any) => item.id === params.classId)?.name ?? ''}` : ''}`} fileName="liste-eleves" headers={['Cycle', 'Matricule', 'Nom', 'Prénom', 'Classe', 'Genre', 'Naissance', 'Régime', 'Statut']} rows={shownStudents.map((student) => [cycleLabels[student.education_stage] ?? 'Cycle non defini', student.student_number, student.last_name.toLocaleUpperCase('fr-FR'), student.first_name.toLocaleUpperCase('fr-FR'), classByStudent.get(student.id) ?? 'Non inscrit', genderLabel(student.gender), student.date_of_birth, student.residence_type, student.status])} />
 
       {!enrollmentError && !shownStudents.length ? (
         <section className="card empty">
@@ -93,7 +101,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
               </tr>
             </thead>
             <tbody>
-              {shownStudents.map((student) => (
+              {cycleGroups.map(({ cycle, students: cycleStudents }) => (
+                <Fragment key={cycle}>
+                <tr className="cycle-group"><th colSpan={9} scope="colgroup">{cycleLabels[cycle] ?? 'Cycle non defini'} <span>({cycleStudents.length})</span></th></tr>
+                {cycleStudents.map((student) => (
                 <tr key={student.id}>
                   <td>{student.student_number}</td>
                   <td className="student-name">{student.last_name}</td>
@@ -116,6 +127,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                     </details>
                   </td>
                 </tr>
+                ))}
+                </Fragment>
               ))}
             </tbody>
           </table>

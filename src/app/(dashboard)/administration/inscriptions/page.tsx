@@ -11,6 +11,10 @@ const labels: Record<string, string> = {
   cancelled: 'Annulée',
 }
 
+function isEnrollmentStatus(value: string | undefined): value is keyof typeof labels {
+  return value !== undefined && Object.hasOwn(labels, value)
+}
+
 export default async function EnrollmentsPage({
   searchParams,
 }: {
@@ -31,12 +35,15 @@ export default async function EnrollmentsPage({
       levels:requested_level_id(id, name),
       admission_applications:source_admission_id(id, application_number)
     `)
-    .eq('school_id', context.profile.school_id)
+    .match({
+      school_id: context.profile.school_id,
+      ...(isEnrollmentStatus(params.status) ? { status: params.status } : {}),
+    })
     .order('enrollment_date', { ascending: false })
+    .order('id')
     .limit(300)
 
   let rows = data ?? []
-  if (params.status) rows = rows.filter((row: any) => row.status === params.status)
   if (params.q?.trim()) {
     const q = params.q.trim().toLowerCase()
     rows = rows.filter((row: any) => {
@@ -70,13 +77,13 @@ export default async function EnrollmentsPage({
         </form>
       </section>
 
-      {!rows.length ? (
+      {!error && !rows.length ? (
         <section className="card empty">
           <h2 style={{ marginTop: 0 }}>Aucune inscription</h2>
           <p>Commence avec une admission approuvée ou crée une réinscription pour un élève existant.</p>
           <Link className="button button-primary" href="/administration/inscriptions/nouveau">Créer une inscription</Link>
         </section>
-      ) : (
+      ) : !error ? (
         <>
         <ReportActions title="Liste des inscriptions" fileName="liste-inscriptions" headers={['Référence', 'Matricule', 'Élève', 'Année scolaire', 'Niveau', 'Classe', 'Régime', 'Type', 'Statut']} rows={rows.map((row: any) => [row.registration_number, row.students?.student_number, row.students ? `${row.students.last_name} ${row.students.first_name}`.toLocaleUpperCase('fr-FR') : '—', row.school_years?.name, row.levels?.name ?? 'À définir', row.classes?.name ?? 'À affecter', row.residence_type, row.is_reenrollment ? 'Réinscription' : 'Inscription', labels[row.status] ?? row.status])} />
         <section className="table-wrap">
@@ -100,7 +107,7 @@ export default async function EnrollmentsPage({
           </table>
         </section>
         </>
-      )}
+      ) : null}
     </main>
   )
 }
