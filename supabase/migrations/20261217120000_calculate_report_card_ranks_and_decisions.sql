@@ -26,6 +26,12 @@ begin
   select * into v_class from public.classes c
   where c.id = p_class_id and c.school_id = v_user_school;
   if not found then raise exception 'CLASS_NOT_FOUND_OR_FORBIDDEN'; end if;
+  if not app.can_access_education_stage(
+  v_user_school,
+  v_class.education_stage
+) then
+  raise exception 'FORBIDDEN_EDUCATION_STAGE';
+end if;
   select * into v_period from public.academic_periods p
   where p.id = p_period_id and p.school_year_id = v_class.school_year_id;
   if not found then raise exception 'PERIOD_YEAR_MISMATCH'; end if;
@@ -33,24 +39,46 @@ begin
   perform set_config('app.class_period_closing', 'on', true);
 
   with subject_averages as (
-    select e.student_id, assignment.subject_id,
-      assignment.coefficient_override as coefficient,
-      round(avg(g.normalized_score), 2) as average
-    from public.enrollments e
-    join public.subject_class_assignments assignment
-      on assignment.school_id = v_user_school
-      and assignment.school_year_id = v_class.school_year_id
-      and assignment.class_id = p_class_id
-      and assignment.is_active = true
-    join public.assessments a
-      on a.school_id = v_user_school and a.school_year_id = v_class.school_year_id
-      and a.class_id = p_class_id and a.period_id = p_period_id
-      and a.subject_id = assignment.subject_id and a.is_published = true
-    join public.grades g on g.assessment_id = a.id and g.student_id = e.student_id
-    where e.school_id = v_user_school and e.school_year_id = v_class.school_year_id
-      and e.class_id = p_class_id and e.status = 'enrolled'
-    group by e.student_id, assignment.subject_id, assignment.coefficient_override
-  ),
+  select
+    e.student_id,
+    assignment.subject_id,
+    coalesce(
+      assignment.coefficient_override,
+      subject.coefficient
+    ) as coefficient,
+    round(avg(g.normalized_score), 2) as average
+  from public.enrollments e
+  join public.subject_class_assignments assignment
+    on assignment.school_id = v_user_school
+    and assignment.school_year_id = v_class.school_year_id
+    and assignment.class_id = p_class_id
+    and assignment.is_active = true
+  join public.subjects subject
+    on subject.id = assignment.subject_id
+    and subject.school_id = v_user_school
+    and subject.is_active = true
+  join public.assessments a
+    on a.school_id = v_user_school
+    and a.school_year_id = v_class.school_year_id
+    and a.class_id = p_class_id
+    and a.period_id = p_period_id
+    and a.subject_id = assignment.subject_id
+    and a.is_published = true
+  join public.grades g
+    on g.assessment_id = a.id
+    and g.student_id = e.student_id
+  where e.school_id = v_user_school
+    and e.school_year_id = v_class.school_year_id
+    and e.class_id = p_class_id
+    and e.status = 'enrolled'
+  group by
+    e.student_id,
+    assignment.subject_id,
+    coalesce(
+      assignment.coefficient_override,
+      subject.coefficient
+    )
+),
   class_averages as (
     select student_id, round(sum(average * coefficient) / nullif(sum(coefficient), 0), 2) as average
     from subject_averages
