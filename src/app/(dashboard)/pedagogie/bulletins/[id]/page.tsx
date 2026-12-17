@@ -34,6 +34,27 @@ function gender(value: string | null | undefined) {
   return '—'
 }
 
+function cycleLabel(value: string | null | undefined) {
+  const labels: Record<string, string> = {
+    maternelle: 'Maternelle',
+    primaire: 'Primaire',
+    secondaire: 'Secondaire',
+    formation: 'Formation professionnelle',
+    autre: 'Autre cycle',
+  }
+  return value ? labels[value.toLowerCase()] ?? value : null
+}
+
+function periodLabel(value: string | null | undefined) {
+  if (!value) return 'Période'
+  const labels: Record<string, string> = {
+    'trimestre 1': 'Premier Trimestre',
+    'trimestre 2': 'Deuxième Trimestre',
+    'trimestre 3': 'Troisième Trimestre',
+  }
+  return labels[value.trim().toLowerCase()] ?? value
+}
+
 export default async function ReportCardDetailPage({ params, searchParams }: {
   params: Promise<{ id: string }>
   searchParams: Promise<{ error?: string; generated?: string; published?: string; recalculated?: string }>
@@ -45,12 +66,12 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
   const supabase = await createClient()
 
   const { data: report, error } = await supabase.from('report_cards')
-    .select('id,school_id,student_id,school_year_id,class_id,period_id,status,general_average,rank,decision,overall_observation,attendance_summary,generated_at,published_at,students!report_cards_student_id_fkey(first_name,last_name,student_number,date_of_birth,place_of_birth,gender),school_years!report_cards_school_year_id_fkey(name),academic_periods!report_cards_period_id_fkey(name,is_closed),classes!report_cards_class_id_fkey(id,name,code)')
+    .select('id,school_id,student_id,school_year_id,class_id,period_id,status,general_average,rank,decision,overall_observation,attendance_summary,generated_at,published_at,students!report_cards_student_id_fkey(first_name,last_name,student_number,date_of_birth,place_of_birth,gender),school_years!report_cards_school_year_id_fkey(name),academic_periods!report_cards_period_id_fkey(name,is_closed),classes!report_cards_class_id_fkey(id,name,code,education_stage,employees!classes_homeroom_teacher_fk(first_name,last_name))')
     .eq('id', id).eq('school_id', context.profile.school_id).single().overrideTypes<{
       students: { first_name: string; last_name: string; student_number: string | null; date_of_birth: string | null; place_of_birth: string | null; gender: string | null } | null
       school_years: { name: string } | null
       academic_periods: { name: string; is_closed: boolean } | null
-      classes: { id: string; name: string; code: string } | null
+      classes: { id: string; name: string; code: string; education_stage: string | null; employees: { first_name: string; last_name: string } | null } | null
     }>()
 
   if (error || !report) return <main className="page"><p className="error">Bulletin introuvable.</p></main>
@@ -64,6 +85,7 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
   ])
 
   const student = report.students
+  const classTeacher = report.classes?.employees
   const subjectItems = [...(items ?? [])].sort((a: any, b: any) => (a.subjects?.name ?? '').localeCompare(b.subjects?.name ?? '', 'fr'))
   const coefficientTotal = subjectItems.reduce((sum: number, item: any) => sum + Number(item.coefficient ?? 0), 0)
   const totalPoints = subjectItems.reduce((sum: number, item: any) => sum + Number(item.average ?? 0) * Number(item.coefficient ?? 0), 0)
@@ -77,7 +99,9 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
   const motto = typeof settings.report_card_tagline === 'string' ? settings.report_card_tagline : 'Un système éducatif digne de confiance'
   const logo = school?.logo_url || '/logo-complexe-scolaire-al-amine.jpg'
   const issueDate = displayDate(report.published_at ?? report.generated_at)
-  const decision = report.decision || (report.general_average == null ? null : report.general_average >= 10 ? 'Admis(e)' : 'À reprendre')
+  const storedDecision = report.decision === 'À reprendre' || report.decision === 'A reprendre' ? 'Échoué' : report.decision
+  const decision = storedDecision || (report.general_average == null ? null : report.general_average >= 10 ? 'Admis(e)' : 'Échoué')
+  const cycle = cycleLabel(report.classes?.education_stage)
 
   return (
     <main className="page report-card-page print-surface">
@@ -95,10 +119,10 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
         <header className="report-card-header">
           <div className="report-card-brand">
             <img src={logo} alt={`Logo ${schoolName}`} />
-            <div><p className="report-card-eyebrow">Établissement scolaire</p><h1>{schoolName}</h1><p className="report-card-motto">{motto}</p></div>
+            <div><p className="report-card-eyebrow">{cycle ? `Cycle ${cycle} · ` : ''}Complexe scolaire</p><h1>{schoolName}</h1><p className="report-card-motto">{motto}</p></div>
             <div className="report-card-school-contact">{school?.address ? <span>{school.address}</span> : null}{school?.city || school?.country ? <span>{[school.city, school.country].filter(Boolean).join(', ')}</span> : null}{school?.phone ? <span>{school.phone}</span> : null}{school?.email ? <span>{school.email}</span> : null}</div>
           </div>
-          <div className="report-card-title-row"><div><p>Résultats scolaires</p><h2>BULLETIN DE NOTES</h2></div><div className="report-card-period"><strong>{report.academic_periods?.name ?? 'Période'}</strong><span>Année scolaire {report.school_years?.name ?? '—'}</span></div></div>
+          <div className="report-card-title-row"><div><p>Résultats scolaires</p><h2>BULLETIN DE NOTES</h2></div><div className="report-card-period"><strong>{periodLabel(report.academic_periods?.name)}</strong><span>Année scolaire {report.school_years?.name ?? '—'}</span></div></div>
         </header>
 
         <section className="report-card-student">
@@ -130,14 +154,14 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
         </section>
 
         {report.overall_observation ? <section className="report-card-observation"><span>Observation générale</span><p>{report.overall_observation}</p></section> : null}
-        <footer className="report-card-signatures"><div><span>Fait le {issueDate}</span><strong>Le parent / tuteur</strong><i>Signature</i></div><div><span>Visa et cachet</span><strong>La Direction</strong><i>Signature</i></div></footer>
+        <footer className="report-card-signatures"><div><span>Kombissiri le {issueDate}</span><strong>Le Professeur</strong><b>{classTeacher ? `${classTeacher.last_name} ${classTeacher.first_name}` : 'À renseigner'}</b><i>Signature</i></div><div><span>Kombissiri le {issueDate}</span><strong>Le parent / tuteur</strong><i>Signature</i></div><div><span>Visa et cachet</span><strong>Le Directeur des Études</strong><b>Séni ILBOUDO</b><i>Signature et cachet</i></div></footer>
         <div className="report-card-footer-note">Document {report.status === 'published' ? 'officiel' : 'provisoire — brouillon'} · {school?.short_name || schoolName}</div>
       </article>
 
       <section className="card report-card-controls no-print">
         <p>Le brouillon peut être vérifié et recalculé avant la clôture. La publication du bulletin reste réservée à une période clôturée.</p>
         <div className="actions">
-          {report.status !== 'published' ? <form action={recalculateReportCardRanks}><input type="hidden" name="id" value={report.id} /><button className="button button-secondary" type="submit">Recalculer rangs et décision</button></form> : null}
+          {report.status !== 'published' ? <form action={recalculateReportCardRanks}><input type="hidden" name="id" value={report.id} /><button className="button button-secondary" type="submit">Calculer le rang général et les rangs par matière</button></form> : null}
           {report.status !== 'published' ? <form action={publishReportCard}><input type="hidden" name="id" value={report.id} /><button className="button button-primary" type="submit" disabled={!periodClosed}>Publier le bulletin</button></form> : <span className="badge">Bulletin publié</span>}
           {!periodClosed && report.status !== 'published' ? <span className="badge">Clôturez la période de la classe avant publication.</span> : null}
         </div>

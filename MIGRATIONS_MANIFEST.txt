@@ -80,3 +80,4 @@
 063 | 20261217103000_close_academic_period_per_class_and_rank_bulletins.sql | Cloture une periode par classe, genere ses bulletins et calcule les rangs de classe et par matiere.
 064 | 20261217110000_fix_report_card_student_roster_visibility.sql | Charge les inscriptions finalisees autorisees dans le generateur de bulletins avec validation de l'ecole et du cycle scolaire.
 065 | 20261217120000_calculate_report_card_ranks_and_decisions.sql | Calcule les rangs de classe et de matiere ainsi que la decision a partir de la moyenne generale.
+066 | 20261217130000_normalize_report_card_decision.sql | Remplace la decision À reprendre par Échoué dans les bulletins.
