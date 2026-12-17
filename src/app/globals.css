@@ -487,3 +487,89 @@ tr:last-child td { border-bottom: 0; }
   .receipt-paper .table-wrap { overflow: visible !important; }
   .receipt-paper, .receipt-paper section, .receipt-paper table, .receipt-paper tr { break-inside: avoid; page-break-inside: avoid; }
 }
+
+.report-card-paper {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  overflow: hidden;
+  color: #172b4d;
+  background: #fff;
+  border: 1px solid #d9e3ef;
+  border-radius: 18px;
+  box-shadow: 0 18px 45px rgb(15 38 71 / 9%);
+  font-family: Arial, Helvetica, sans-serif;
+}
+.report-card-header { padding: 25px 28px 0; border-bottom: 1px solid #d9e3ef; }
+.report-card-brand { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 18px; align-items: center; }
+.report-card-brand > img { width: 88px; height: 88px; object-fit: contain; }
+.report-card-eyebrow, .report-card-motto { margin: 0; color: #62748b; }
+.report-card-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+.report-card-brand h1 { margin: 5px 0; color: #102b4e; font-size: clamp(20px, 3vw, 29px); line-height: 1.1; }
+.report-card-motto { font-size: 13px; font-style: italic; }
+.report-card-school-contact { display: grid; gap: 4px; color: #586c84; font-size: 10px; text-align: right; }
+.report-card-title-row { display: flex; justify-content: space-between; gap: 20px; align-items: center; margin-top: 23px; padding: 15px 0; border-top: 1px solid #e7edf4; }
+.report-card-title-row p { margin: 0 0 3px; color: #0e8277; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.report-card-title-row h2 { margin: 0; color: #102b4e; font-size: 23px; letter-spacing: .04em; }
+.report-card-period { display: grid; gap: 4px; min-width: 150px; padding: 10px 14px; border-radius: 12px; background: #edf7f6; text-align: right; }
+.report-card-period strong { color: #0c756d; font-size: 15px; }
+.report-card-period span { color: #536a7f; font-size: 11px; }
+.report-card-student { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 19px 28px; background: #f6f9fc; border-bottom: 1px solid #d9e3ef; }
+.report-card-student > div { display: grid; gap: 4px; min-width: 0; }
+.report-card-student span, .report-card-results span, .report-card-observation > span { color: #62748b; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.report-card-student strong { overflow-wrap: anywhere; color: #1c3553; font-size: 12px; }
+.report-card-student-name { grid-column: span 2; }
+.report-card-student-name strong { color: #0b766f; font-size: 16px; }
+.report-card-table { width: calc(100% - 56px); margin: 20px 28px 0; border-collapse: collapse; font-size: 11px; }
+.report-card-table th { padding: 10px 8px; color: #fff; background: #173b62; font-size: 9px; letter-spacing: .05em; text-align: left; text-transform: uppercase; }
+.report-card-table td { padding: 9px 8px; border-bottom: 1px solid #e5ebf2; vertical-align: top; }
+.report-card-table tbody tr:nth-child(even) { background: #f7f9fc; }
+.report-card-table td:first-child { width: 30%; }
+.report-card-table td small { display: block; margin-top: 3px; color: #687b90; font-size: 9px; }
+.report-card-table tfoot th, .report-card-table tfoot td { padding: 10px 8px; color: #173b62; background: #eaf3f5; border-top: 2px solid #cbdbe5; font-size: 10px; }
+.report-card-table .report-card-empty { padding: 24px; color: #65788c; text-align: center; }
+.report-card-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 28px 0; }
+.report-card-results > div { display: grid; align-content: center; gap: 7px; min-height: 70px; padding: 12px 14px; border: 1px solid #dfe7ef; border-radius: 11px; }
+.report-card-results strong { color: #183652; font-size: 15px; }
+.report-card-results .report-card-average { grid-row: span 2; min-height: 150px; color: #fff; background: linear-gradient(140deg, #0d8176, #13577a); border: 0; }
+.report-card-results .report-card-average span, .report-card-results .report-card-average strong, .report-card-results .report-card-average em { color: #fff; }
+.report-card-results .report-card-average strong { font-size: 34px; }
+.report-card-results .report-card-average small { font-size: 15px; }
+.report-card-results .report-card-average em { font-size: 12px; font-style: normal; }
+.report-card-results .report-card-decision { background: #fff8e7; border-color: #f1dfad; }
+.report-card-results .report-card-decision strong { color: #855e0c; font-size: 17px; }
+.report-card-observation { margin: 16px 28px 0; padding: 12px 14px; background: #f6f9fc; border-left: 3px solid #0e8277; }
+.report-card-observation p { margin: 6px 0 0; color: #304860; font-size: 12px; }
+.report-card-signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin: 28px 28px 0; }
+.report-card-signatures > div { display: grid; justify-items: center; gap: 7px; min-height: 82px; color: #536a7f; font-size: 10px; }
+.report-card-signatures strong { color: #1b3551; font-size: 11px; }
+.report-card-signatures i { width: 75%; margin-top: auto; padding-top: 5px; border-top: 1px solid #aebdca; font-size: 9px; font-style: normal; text-align: center; }
+.report-card-footer-note { margin-top: 15px; padding: 9px 28px; color: #708197; background: #f6f9fc; border-top: 1px solid #e3eaf1; font-size: 9px; text-align: center; }
+.report-card-controls { margin-top: 18px; }
+.report-card-controls > p { margin-top: 0; color: var(--muted); }
+.report-card-print-note { margin: 0 0 14px; padding: 11px 14px; color: #17605a; background: #eaf7f5; border: 1px solid #c7e8e3; border-radius: 10px; font-size: 13px; }
+@media (max-width: 720px) {
+  .report-card-brand { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; }
+  .report-card-brand > img { width: 64px; height: 64px; }
+  .report-card-school-contact { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; text-align: center; }
+  .report-card-header { padding: 18px 16px 0; }
+  .report-card-title-row { align-items: flex-start; }
+  .report-card-title-row h2 { font-size: 18px; }
+  .report-card-period { min-width: 120px; padding: 8px; }
+  .report-card-student { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
+  .report-card-table { width: calc(100% - 32px); margin: 16px; font-size: 10px; }
+  .report-card-table th, .report-card-table td { padding: 7px 5px; }
+  .report-card-results { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 16px 0; }
+  .report-card-results .report-card-average { grid-row: auto; min-height: 100px; }
+  .report-card-observation { margin: 14px 16px 0; }
+  .report-card-signatures { margin: 22px 16px 0; }
+}
+@page { size: A4 portrait; margin: 10mm; }
+@media print {
+  .report-card-page { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  .report-card-paper { max-width: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .report-card-table { width: 100%; margin-right: 0; margin-left: 0; }
+  .report-card-table thead { display: table-header-group; }
+  .report-card-table tr, .report-card-results, .report-card-signatures { break-inside: avoid; page-break-inside: avoid; }
+  .report-card-student, .report-card-header, .report-card-results, .report-card-observation, .report-card-signatures { break-inside: avoid; page-break-inside: avoid; }
+}

@@ -344,6 +344,21 @@ export async function publishAssessment(formData: FormData) {
   redirect('/pedagogie/evaluations?published=1')
 }
 
+export async function reopenAssessmentForCorrection(formData: FormData) {
+  const id = uuid.safeParse(formData.get('id'))
+  if (!id.success) redirect(errUrl('/pedagogie/evaluations', 'Évaluation invalide.'))
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_assessment_published', {
+    p_assessment_id: id.data,
+    p_is_published: false,
+  })
+  if (error) redirect(errUrl('/pedagogie/evaluations', error.message))
+  revalidatePath('/pedagogie/evaluations')
+  revalidatePath(`/pedagogie/evaluations/${id.data}/notes`)
+  revalidatePath('/pedagogie/bulletins')
+  redirect('/pedagogie/evaluations?reopened=1')
+}
+
 export async function saveAssessmentGradesFromForm(formData: FormData) {
   const assessmentId = uuid.safeParse(formData.get('assessmentId'))
   if (!assessmentId.success) redirect('/pedagogie/evaluations?error=Évaluation invalide')
@@ -413,6 +428,12 @@ export async function closeClassPeriod(formData: FormData) {
     redirect(errUrl('/pedagogie/bulletins', message))
   }
 
+  const { error: rankingError } = await (supabase as any).rpc('recalculate_class_report_card_rankings', {
+    p_class_id: parsed.data.classId,
+    p_period_id: parsed.data.periodId,
+  })
+  if (rankingError) redirect(errUrl('/pedagogie/bulletins', rankingError.message))
+
   revalidatePath('/pedagogie/bulletins')
   redirect(`/pedagogie/bulletins?closed=${generated ?? 0}`)
 }
@@ -455,9 +476,35 @@ export async function generateReportCards(formData: FormData) {
     } else generated += 1
   }
   if (!generated) redirect(errUrl('/pedagogie/bulletins', firstError === 'NO_PUBLISHED_GRADES' ? 'Aucune note publiée pour les élèves sélectionnés et cette période. Publiez les notes des évaluations avant de générer les bulletins.' : firstError || 'Aucun bulletin n’a pu être généré.'))
+  const { error: rankingError } = await (supabase as any).rpc('recalculate_class_report_card_rankings', {
+    p_class_id: parsed.data.classId,
+    p_period_id: parsed.data.periodId,
+  })
+  if (rankingError) redirect(errUrl('/pedagogie/bulletins', rankingError.message))
   revalidatePath('/pedagogie/bulletins')
   redirect(`/pedagogie/bulletins?generated=${generated}&failed=${failed}`)
 }
+
+export async function recalculateReportCardRanks(formData: FormData) {
+  const id = uuid.safeParse(formData.get('id'))
+  if (!id.success) redirect('/pedagogie/bulletins?error=Bulletin invalide')
+
+  const supabase = await createClient()
+  const { data: report, error: reportError } = await supabase.from('report_cards')
+    .select('class_id,period_id').eq('id', id.data).maybeSingle()
+  if (reportError || !report) redirect(errUrl(`/pedagogie/bulletins/${id.data}`, reportError?.message ?? 'Bulletin introuvable.'))
+
+  const { error } = await (supabase as any).rpc('recalculate_class_report_card_rankings', {
+    p_class_id: report.class_id,
+    p_period_id: report.period_id,
+  })
+  if (error) redirect(errUrl(`/pedagogie/bulletins/${id.data}`, error.message))
+
+  revalidatePath('/pedagogie/bulletins')
+  revalidatePath(`/pedagogie/bulletins/${id.data}`)
+  redirect(`/pedagogie/bulletins/${id.data}?recalculated=1`)
+}
+
 export async function publishReportCard(formData: FormData) {
   const id = uuid.safeParse(formData.get('id'))
   if (!id.success) redirect('/pedagogie/bulletins?error=Bulletin invalide')

@@ -1,39 +1,147 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentUserContext } from '@/lib/auth/current-user'
-import { ReportActions } from '@/components/reports/report-actions'
-import { publishReportCard } from '../../pedagogie-actions'
+import { PrintButton } from '@/components/print-button'
+import { publishReportCard, recalculateReportCardRanks } from '../../pedagogie-actions'
 
-export default async function ReportCardDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; generated?: string; published?: string }> }) {
+function displayDate(value: string | null | undefined) {
+  if (!value) return '—'
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('fr-FR').format(date)
+}
+
+function number(value: number | null | undefined) {
+  return value == null ? '—' : Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+}
+
+function ordinal(value: number | null | undefined) {
+  if (!value) return '—'
+  return value === 1 ? '1er' : `${value}e`
+}
+
+function appreciation(value: number | null | undefined) {
+  if (value == null) return 'Non évalué'
+  if (value >= 18) return 'Excellent'
+  if (value >= 16) return 'Très bien'
+  if (value >= 14) return 'Bien'
+  if (value >= 10) return 'Assez bien'
+  return 'À renforcer'
+}
+
+function gender(value: string | null | undefined) {
+  if (value === 'female') return 'Féminin'
+  if (value === 'male') return 'Masculin'
+  return '—'
+}
+
+export default async function ReportCardDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ error?: string; generated?: string; published?: string; recalculated?: string }>
+}) {
   const { id } = await params
   const query = await searchParams
   const context = await getCurrentUserContext()
   if (!context?.profile.school_id) return null
   const supabase = await createClient()
-  const { data: report, error } = await supabase.from('report_cards').select('id,status,general_average,rank,decision,overall_observation,generated_at,published_at,period_id,students!report_cards_student_id_fkey(first_name,last_name,student_number),school_years!report_cards_school_year_id_fkey(name),academic_periods!report_cards_period_id_fkey(name,is_closed),classes!report_cards_class_id_fkey(id,name,code)').eq('id',id).single().overrideTypes<{
-    students: { first_name: string; last_name: string; student_number: string | null } | null
-    school_years: { name: string } | null
-    academic_periods: { name: string; is_closed: boolean } | null
-    classes: { id: string; name: string; code: string } | null
-  }>()
-  const { data: classClosure } = report ? await (supabase as any).from('class_period_closures').select('id').eq('class_id', report.classes?.id).eq('period_id', report.period_id).maybeSingle() : { data: null }
-  const { data: items } = await supabase.from('report_card_items').select('id,average,coefficient,rank,teacher_comment,subjects(name,code)').eq('report_card_id',id).order('id')
+
+  const { data: report, error } = await supabase.from('report_cards')
+    .select('id,school_id,student_id,school_year_id,class_id,period_id,status,general_average,rank,decision,overall_observation,attendance_summary,generated_at,published_at,students!report_cards_student_id_fkey(first_name,last_name,student_number,date_of_birth,place_of_birth,gender),school_years!report_cards_school_year_id_fkey(name),academic_periods!report_cards_period_id_fkey(name,is_closed),classes!report_cards_class_id_fkey(id,name,code)')
+    .eq('id', id).eq('school_id', context.profile.school_id).single().overrideTypes<{
+      students: { first_name: string; last_name: string; student_number: string | null; date_of_birth: string | null; place_of_birth: string | null; gender: string | null } | null
+      school_years: { name: string } | null
+      academic_periods: { name: string; is_closed: boolean } | null
+      classes: { id: string; name: string; code: string } | null
+    }>()
+
   if (error || !report) return <main className="page"><p className="error">Bulletin introuvable.</p></main>
+
+  const [{ data: school }, { data: schoolSettings }, { data: items }, { data: classClosure }, { data: classCards }] = await Promise.all([
+    supabase.from('schools').select('name,short_name,legal_name,address,city,country,phone,email,logo_url').eq('id', report.school_id).maybeSingle(),
+    supabase.from('school_settings').select('settings').eq('school_id', report.school_id).maybeSingle(),
+    supabase.from('report_card_items').select('id,average,coefficient,rank,teacher_comment,subjects(name,code)').eq('report_card_id', id),
+    (supabase as any).from('class_period_closures').select('id').eq('class_id', report.class_id).eq('period_id', report.period_id).maybeSingle(),
+    supabase.from('report_cards').select('general_average').eq('school_id', report.school_id).eq('class_id', report.class_id).eq('school_year_id', report.school_year_id).eq('period_id', report.period_id).not('general_average', 'is', null),
+  ])
+
+  const student = report.students
+  const subjectItems = [...(items ?? [])].sort((a: any, b: any) => (a.subjects?.name ?? '').localeCompare(b.subjects?.name ?? '', 'fr'))
+  const coefficientTotal = subjectItems.reduce((sum: number, item: any) => sum + Number(item.coefficient ?? 0), 0)
+  const totalPoints = subjectItems.reduce((sum: number, item: any) => sum + Number(item.average ?? 0) * Number(item.coefficient ?? 0), 0)
+  const classAverages = (classCards ?? []).map((card: any) => Number(card.general_average)).filter(Number.isFinite)
+  const classAverage = classAverages.length ? classAverages.reduce((sum, value) => sum + value, 0) / classAverages.length : null
+  const maxAverage = classAverages.length ? Math.max(...classAverages) : null
+  const minAverage = classAverages.length ? Math.min(...classAverages) : null
   const periodClosed = report.academic_periods?.is_closed || !!classClosure
+  const settings = (schoolSettings?.settings ?? {}) as Record<string, unknown>
+  const schoolName = school?.legal_name || school?.name || 'Établissement scolaire'
+  const motto = typeof settings.report_card_tagline === 'string' ? settings.report_card_tagline : 'Un système éducatif digne de confiance'
+  const logo = school?.logo_url || '/logo-complexe-scolaire-al-amine.jpg'
+  const issueDate = displayDate(report.published_at ?? report.generated_at)
+  const decision = report.decision || (report.general_average == null ? null : report.general_average >= 10 ? 'Admis(e)' : 'À reprendre')
+
   return (
-    <main className="page">
-      <div className="page-header"><div><h1 className="page-title">Bulletin</h1><p className="page-subtitle">{report.students?.last_name} {report.students?.first_name} · {report.academic_periods?.name} · {report.school_years?.name}</p></div><Link className="button button-secondary" href="/pedagogie/bulletins">Retour</Link></div>
-      {query.generated ? <p className="success">Brouillon généré.</p> : null}{query.published ? <p className="success">Bulletin publié.</p> : null}{query.error ? <p className="error">{query.error}</p> : null}
-      <section className="grid grid-4"><Stat label="Moyenne générale" value={report.general_average ?? '—'} /><Stat label="Rang" value={report.rank ?? '—'} /><Stat label="Décision" value={report.decision ?? '—'} /><Stat label="Statut" value={report.status} /></section>
-      <section className="card" style={{marginTop:20}}><div className="table-wrap"><table><thead><tr><th>Matière</th><th>Moyenne</th><th>Coef.</th><th>Rang</th><th>Commentaire</th></tr></thead><tbody>{(items ?? []).map((item:any)=><tr key={item.id}><td>{item.subjects?.name ?? '—'}</td><td>{item.average ?? '—'}</td><td>{item.coefficient}</td><td>{item.rank ?? '—'}</td><td>{item.teacher_comment ?? '—'}</td></tr>)}</tbody></table></div>{!items?.length ? <p className="empty">Aucune ligne de bulletin.</p> : null}</section>
-      <section className="card" style={{marginTop:20}}>
-        <p style={{marginTop:0,color:'var(--muted)'}}>Les rangs affichés sont calculés dans la classe pour cette période. La décision reste à renseigner selon les règles de l’établissement.</p>
-        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
-          {report.status !== 'published' ? <form action={publishReportCard}><input type="hidden" name="id" value={report.id} /><button className="button button-primary" type="submit">Publier le bulletin</button></form> : <span className="badge">Bulletin publié</span>}
-          {!periodClosed && report.status !== 'published' ? <span className="badge">La période doit être clôturée avant publication</span> : null}
+    <main className="page report-card-page print-surface">
+      <div className="page-header no-print">
+        <div><h1 className="page-title">Bulletin scolaire</h1><p className="page-subtitle">{student?.last_name} {student?.first_name} · {report.academic_periods?.name} · {report.school_years?.name}</p></div>
+        <div className="actions"><Link className="button button-secondary" href="/pedagogie/bulletins">Retour</Link><PrintButton label={report.status === 'published' ? 'Imprimer le bulletin / PDF' : 'Imprimer le brouillon / PDF'} /></div>
+      </div>
+      {report.status !== 'published' && !periodClosed ? <p className="report-card-print-note no-print">Ce brouillon est imprimable dès maintenant, sans clôturer le trimestre. Il portera la mention « provisoire » jusqu’à sa publication.</p> : null}
+      {query.generated ? <p className="success no-print">Brouillon généré.</p> : null}
+      {query.published ? <p className="success no-print">Bulletin publié.</p> : null}
+      {query.recalculated ? <p className="success no-print">Rangs et décision recalculés pour la classe.</p> : null}
+      {query.error ? <p className="error no-print">{query.error}</p> : null}
+
+      <article className="report-card-paper">
+        <header className="report-card-header">
+          <div className="report-card-brand">
+            <img src={logo} alt={`Logo ${schoolName}`} />
+            <div><p className="report-card-eyebrow">Établissement scolaire</p><h1>{schoolName}</h1><p className="report-card-motto">{motto}</p></div>
+            <div className="report-card-school-contact">{school?.address ? <span>{school.address}</span> : null}{school?.city || school?.country ? <span>{[school.city, school.country].filter(Boolean).join(', ')}</span> : null}{school?.phone ? <span>{school.phone}</span> : null}{school?.email ? <span>{school.email}</span> : null}</div>
+          </div>
+          <div className="report-card-title-row"><div><p>Résultats scolaires</p><h2>BULLETIN DE NOTES</h2></div><div className="report-card-period"><strong>{report.academic_periods?.name ?? 'Période'}</strong><span>Année scolaire {report.school_years?.name ?? '—'}</span></div></div>
+        </header>
+
+        <section className="report-card-student">
+          <div className="report-card-student-name"><span>Élève</span><strong>{student?.last_name} {student?.first_name}</strong></div>
+          <div><span>Matricule</span><strong>{student?.student_number ?? '—'}</strong></div>
+          <div><span>Classe</span><strong>{report.classes?.name ?? '—'}{report.classes?.code ? ` · ${report.classes.code}` : ''}</strong></div>
+          <div><span>Date de naissance</span><strong>{displayDate(student?.date_of_birth)}</strong></div>
+          <div><span>Lieu de naissance</span><strong>{student?.place_of_birth ?? '—'}</strong></div>
+          <div><span>Sexe</span><strong>{gender(student?.gender)}</strong></div>
+          <div><span>Code bulletin</span><strong>{report.id.slice(0, 8).toUpperCase()}</strong></div>
+        </section>
+
+        <table className="report-card-table">
+          <thead><tr><th>Matières</th><th>Moyenne / 20</th><th>Coef.</th><th>Points pondérés</th><th>Rang matière</th><th>Appréciation</th></tr></thead>
+          <tbody>
+            {subjectItems.map((item: any) => <tr key={item.id}><td><strong>{item.subjects?.name ?? '—'}</strong>{item.teacher_comment ? <small>{item.teacher_comment}</small> : null}</td><td>{number(item.average)}</td><td>{number(item.coefficient)}</td><td>{number(Number(item.average ?? 0) * Number(item.coefficient ?? 0))}</td><td>{ordinal(item.rank)}</td><td>{appreciation(item.average)}</td></tr>)}
+            {!subjectItems.length ? <tr><td className="report-card-empty" colSpan={6}>Aucune note publiée pour cette période.</td></tr> : null}
+          </tbody>
+          {subjectItems.length ? <tfoot><tr><th colSpan={2}>Total des points pondérés</th><td>{number(coefficientTotal)} coef.</td><td colSpan={3}>{number(totalPoints)} / {number(coefficientTotal * 20)}</td></tr></tfoot> : null}
+        </table>
+
+        <section className="report-card-results">
+          <div className="report-card-average"><span>Moyenne générale</span><strong>{number(report.general_average)} <small>/ 20</small></strong><em>{appreciation(report.general_average)}</em></div>
+          <div><span>Rang de l’élève</span><strong>{ordinal(report.rank)}{report.rank ? ` sur ${classAverages.length} élèves` : ''}</strong></div>
+          <div><span>Moyenne de la classe</span><strong>{number(classAverage)} / 20</strong></div>
+          <div><span>Meilleure moyenne</span><strong>{number(maxAverage)} / 20</strong></div>
+          <div><span>Moyenne la plus faible</span><strong>{number(minAverage)} / 20</strong></div>
+          <div className="report-card-decision"><span>Décision</span><strong>{decision ?? 'À renseigner'}</strong></div>
+        </section>
+
+        {report.overall_observation ? <section className="report-card-observation"><span>Observation générale</span><p>{report.overall_observation}</p></section> : null}
+        <footer className="report-card-signatures"><div><span>Fait le {issueDate}</span><strong>Le parent / tuteur</strong><i>Signature</i></div><div><span>Visa et cachet</span><strong>La Direction</strong><i>Signature</i></div></footer>
+        <div className="report-card-footer-note">Document {report.status === 'published' ? 'officiel' : 'provisoire — brouillon'} · {school?.short_name || schoolName}</div>
+      </article>
+
+      <section className="card report-card-controls no-print">
+        <p>Le brouillon peut être vérifié et recalculé avant la clôture. La publication du bulletin reste réservée à une période clôturée.</p>
+        <div className="actions">
+          {report.status !== 'published' ? <form action={recalculateReportCardRanks}><input type="hidden" name="id" value={report.id} /><button className="button button-secondary" type="submit">Recalculer rangs et décision</button></form> : null}
+          {report.status !== 'published' ? <form action={publishReportCard}><input type="hidden" name="id" value={report.id} /><button className="button button-primary" type="submit" disabled={!periodClosed}>Publier le bulletin</button></form> : <span className="badge">Bulletin publié</span>}
+          {!periodClosed && report.status !== 'published' ? <span className="badge">Clôturez la période de la classe avant publication.</span> : null}
         </div>
       </section>
     </main>
   )
 }
-function Stat({label,value}:{label:string;value:React.ReactNode}){return <div className="card"><div className="stat-label">{label}</div><div className="stat-value" style={{fontSize:22}}>{value}</div></div>}

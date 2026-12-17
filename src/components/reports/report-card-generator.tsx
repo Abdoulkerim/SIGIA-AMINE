@@ -45,6 +45,7 @@ export function ReportCardGenerator({ years, periods, classes, enrollments, clos
 
   return <section className="card" style={{ marginBottom: 20 }}>
     <h2 style={{ marginTop: 0 }}>Générer les bulletins</h2>
+    <p className="page-subtitle">Créez ou actualisez les brouillons avant la clôture à partir des notes publiées. Cette action ne clôture pas le trimestre. Vérifiez les résultats, puis utilisez séparément le bouton de clôture quand la classe est prête.</p>
     <form action={generateReportCards}>
       <div className="grid grid-2">
         <label className="field"><span className="label">Année scolaire</span><select className="select" name="schoolYearId" required value={yearId} onChange={(e) => changeYear(e.target.value)}><option value="">Sélectionner</option>{years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
@@ -61,7 +62,7 @@ export function ReportCardGenerator({ years, periods, classes, enrollments, clos
         </div>
       </div>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <button className="button button-primary" type="submit" disabled={!classId || !periodId || selected.length === 0 || selectedPeriodClosed}>Générer les bulletins sélectionnés ({selected.length})</button>
+        <button className="button button-primary" type="submit" disabled={!classId || !periodId || selected.length === 0 || selectedPeriodClosed}>Générer / actualiser les brouillons ({selected.length})</button>
         {selectedPeriodClosed
           ? <span className="badge">Trimestre clôturé pour cette classe</span>
           : <button className="button button-secondary" type="submit" formAction={closeClassPeriod} disabled={!classId || !periodId || students.length === 0}>Clôturer le trimestre et calculer les classements</button>}
