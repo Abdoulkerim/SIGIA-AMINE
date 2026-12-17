@@ -22,11 +22,16 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const sortByName = sort === 'nom-asc' || sort === 'nom-desc'
   const sortAscending = sort === 'nom-asc' || sort === 'matricule-asc'
   const supabase = await createClient()
-  const [{ data: years }, { data: students, error }] = await Promise.all([supabase
-    .from('school_years').select('id,name,is_current').eq('school_id', context.profile.school_id).order('start_date', { ascending: false }), supabase
+  const canViewEveryCycle = context.roles.some(({ code }) => ['founder', 'super_admin'].includes(code ?? ''))
+  const cycleScopedQuery = supabase
     .from('students')
     .select('id, student_number, first_name, last_name, gender, date_of_birth, residence_type, status, education_stage')
     .eq('school_id', context.profile.school_id)
+  const studentsQuery = !canViewEveryCycle
+    ? cycleScopedQuery.eq('education_stage', context.profile.education_stage ?? '__no_cycle__')
+    : cycleScopedQuery
+  const [{ data: years }, { data: students, error }] = await Promise.all([supabase
+    .from('school_years').select('id,name,is_current').eq('school_id', context.profile.school_id).order('start_date', { ascending: false }), studentsQuery
     .order(sortByName ? 'last_name' : 'student_number', { ascending: sortAscending })
     .order(sortByName ? 'first_name' : 'last_name', { ascending: sortByName ? sortAscending : true })
     .order(sortByName ? 'student_number' : 'first_name', { ascending: true })

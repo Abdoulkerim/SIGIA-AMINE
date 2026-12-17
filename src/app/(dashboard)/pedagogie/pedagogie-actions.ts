@@ -96,6 +96,63 @@ export async function createAssessmentType(formData: FormData) {
   redirect(`/pedagogie/types-evaluations?created=${data}`)
 }
 
+const assessmentTypeSchema = typeSchema.extend({ id: uuid })
+
+export async function updateAssessmentType(formData: FormData) {
+  const parsed = assessmentTypeSchema.safeParse({
+    id: formData.get('id'),
+    code: formData.get('code'),
+    name: formData.get('name'),
+  })
+  if (!parsed.success) redirect(errUrl('/pedagogie/types-evaluations', 'Type d’évaluation invalide.'))
+
+  const context = await getCurrentUserContext()
+  const schoolId = context?.profile.school_id
+  if (!schoolId) redirect('/login')
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('assessment_types').update({
+    code: parsed.data.code,
+    name: parsed.data.name,
+  }).eq('id', parsed.data.id).eq('school_id', schoolId).select('id').maybeSingle()
+  if (error) redirect(errUrl('/pedagogie/types-evaluations', error.message))
+  if (!data) redirect(errUrl('/pedagogie/types-evaluations', 'Modification refusée ou type introuvable.'))
+
+  revalidatePath('/pedagogie/types-evaluations')
+  revalidatePath('/pedagogie/evaluations')
+  revalidatePath('/pedagogie/evaluations/nouveau')
+  redirect('/pedagogie/types-evaluations?updated=1')
+}
+
+export async function deleteAssessmentType(formData: FormData) {
+  const id = uuid.safeParse(formData.get('id'))
+  if (!id.success) redirect(errUrl('/pedagogie/types-evaluations', 'Type d’évaluation invalide.'))
+
+  const context = await getCurrentUserContext()
+  const schoolId = context?.profile.school_id
+  if (!schoolId) redirect('/login')
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('assessment_types').delete()
+    .eq('id', id.data).eq('school_id', schoolId).select('id').maybeSingle()
+
+  if (error?.code === '23503') {
+    const { data: deactivated, error: deactivateError } = await supabase.from('assessment_types')
+      .update({ is_active: false }).eq('id', id.data).eq('school_id', schoolId).select('id').maybeSingle()
+    if (deactivateError) redirect(errUrl('/pedagogie/types-evaluations', deactivateError.message))
+    if (!deactivated) redirect(errUrl('/pedagogie/types-evaluations', 'Suppression refusée ou type introuvable.'))
+    revalidatePath('/pedagogie/types-evaluations')
+    revalidatePath('/pedagogie/evaluations')
+    revalidatePath('/pedagogie/evaluations/nouveau')
+    redirect('/pedagogie/types-evaluations?deactivated=1')
+  }
+  if (error) redirect(errUrl('/pedagogie/types-evaluations', error.message))
+  if (!data) redirect(errUrl('/pedagogie/types-evaluations', 'Suppression refusée ou type introuvable.'))
+
+  revalidatePath('/pedagogie/types-evaluations')
+  revalidatePath('/pedagogie/evaluations')
+  revalidatePath('/pedagogie/evaluations/nouveau')
+  redirect('/pedagogie/types-evaluations?deleted=1')
+}
+
 const assessmentSchema = z.object({
   schoolYearId: uuid,
   periodId: uuid,
@@ -122,9 +179,10 @@ export async function createAssessment(formData: FormData) {
   if (!parsed.success) redirect(errUrl('/pedagogie/evaluations/nouveau', 'Données d’évaluation invalides.'))
   const supabase = await createClient()
   const context = await getCurrentUserContext()
-  const linkedTeacher = context?.profile.id
+  const isTeacher = context?.roles.some((role) => role.code === 'teacher') ?? false
+  const linkedTeacher = isTeacher && context?.profile.id && context.profile.school_id
     ? await supabase.from('employees').select('id,teacher_profiles!inner(employee_id)')
-      .eq('user_id', context.profile.id).eq('status', 'active').maybeSingle()
+      .eq('school_id', context.profile.school_id).eq('user_id', context.profile.id).eq('status', 'active').maybeSingle()
     : { data: null }
   const { data, error } = await supabase.rpc('create_assessment', {
     p_school_year_id: parsed.data.schoolYearId,
@@ -274,6 +332,12 @@ export async function publishAssessment(formData: FormData) {
     p_assessment_id: id.data,
     p_is_published: true,
   })
+  if (error?.message.includes('ASSESSMENT_HAS_NO_GRADES')) {
+    redirect(errUrl(
+      `/pedagogie/evaluations/${id.data}/notes`,
+      'Aucune note n’est enregistrée pour cette évaluation. Saisissez les notes puis cliquez sur « Enregistrer les notes » avant de la publier.',
+    ))
+  }
   if (error) redirect(errUrl('/pedagogie/evaluations', error.message))
   revalidatePath('/pedagogie/evaluations')
   revalidatePath(`/pedagogie/evaluations/${id.data}/notes`)
@@ -318,6 +382,41 @@ const bulletinSchema = z.object({
   classId: uuid,
 })
 
+const classPeriodClosureSchema = z.object({
+  schoolYearId: uuid,
+  periodId: uuid,
+  classId: uuid,
+})
+
+export async function closeClassPeriod(formData: FormData) {
+  const parsed = classPeriodClosureSchema.safeParse({
+    schoolYearId: formData.get('schoolYearId'),
+    periodId: formData.get('periodId'),
+    classId: formData.get('classId'),
+  })
+  if (!parsed.success) redirect(errUrl('/pedagogie/bulletins', 'Sélectionnez une année, une période et une classe valides.'))
+
+  const supabase = await createClient()
+  const { data: generated, error } = await (supabase as any).rpc('close_class_period_and_generate_report_cards', {
+    p_class_id: parsed.data.classId,
+    p_period_id: parsed.data.periodId,
+  })
+  if (error) {
+    const messages: Record<string, string> = {
+      CLASS_HAS_UNPUBLISHED_ASSESSMENTS: 'Publiez toutes les évaluations de cette classe pour le trimestre avant de clôturer.',
+      CLASS_STUDENTS_WITHOUT_PUBLISHED_GRADES: 'Chaque élève doit avoir au moins une note publiée pour ce trimestre avant la clôture.',
+      CLASS_HAS_NO_ENROLLED_STUDENTS: 'Aucun élève inscrit dans cette classe pour cette année scolaire.',
+      CLASS_HAS_PUBLISHED_REPORT_CARDS: 'Des bulletins de cette classe sont déjà publiés. Leur classement ne peut plus être recalculé.',
+      PERIOD_YEAR_MISMATCH: 'La période sélectionnée ne correspond pas à l’année de cette classe.',
+    }
+    const message = Object.entries(messages).find(([code]) => error.message.includes(code))?.[1] ?? error.message
+    redirect(errUrl('/pedagogie/bulletins', message))
+  }
+
+  revalidatePath('/pedagogie/bulletins')
+  redirect(`/pedagogie/bulletins?closed=${generated ?? 0}`)
+}
+
 export async function generateReportCards(formData: FormData) {
   const parsed = bulletinSchema.safeParse({
     studentIds: formData.getAll('studentIds'),
@@ -333,6 +432,9 @@ export async function generateReportCards(formData: FormData) {
   const studentIds = [...new Set(parsed.data.studentIds)]
   const { data: enrollments, error: enrollmentError } = await supabase.from('enrollments').select('student_id').eq('school_id', schoolId).eq('school_year_id', parsed.data.schoolYearId).eq('class_id', parsed.data.classId).eq('status', 'enrolled').in('student_id', studentIds)
   if (enrollmentError) redirect(errUrl('/pedagogie/bulletins', enrollmentError.message))
+  const { data: closure, error: closureError } = await (supabase as any).from('class_period_closures').select('id').eq('school_id', schoolId).eq('class_id', parsed.data.classId).eq('period_id', parsed.data.periodId).maybeSingle()
+  if (closureError) redirect(errUrl('/pedagogie/bulletins', closureError.message))
+  if (closure) redirect(errUrl('/pedagogie/bulletins', 'Cette classe est déjà clôturée pour cette période. Ses bulletins et classements sont figés.'))
   const eligible = new Set((enrollments ?? []).map((row) => row.student_id))
   if (eligible.size !== studentIds.length) redirect(errUrl('/pedagogie/bulletins', 'La sélection contient un élève qui n’est pas inscrit dans cette classe pour cette année.'))
 

@@ -25,7 +25,8 @@ export default async function EnrollmentsPage({
 
   const params = await searchParams
   const supabase = await createClient()
-  const { data, error } = await supabase
+  const canViewEveryCycle = context.roles.some(({ code }) => ['founder', 'super_admin'].includes(code ?? ''))
+  let enrollmentQuery = supabase
     .from('enrollments')
     .select(`
       id, registration_number, status, residence_type, enrollment_date, is_reenrollment,
@@ -42,6 +43,10 @@ export default async function EnrollmentsPage({
     .order('enrollment_date', { ascending: false })
     .order('id')
     .limit(300)
+  if (!canViewEveryCycle) {
+    enrollmentQuery = enrollmentQuery.eq('education_stage', context.profile.education_stage ?? '__no_cycle__')
+  }
+  const { data, error } = await enrollmentQuery
 
   let rows = data ?? []
   if (params.q?.trim()) {

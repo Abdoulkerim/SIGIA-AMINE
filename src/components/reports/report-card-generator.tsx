@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { generateReportCards } from '@/app/(dashboard)/pedagogie/pedagogie-actions'
+import { closeClassPeriod, generateReportCards } from '@/app/(dashboard)/pedagogie/pedagogie-actions'
 
 type Option = { id: string; name: string; school_year_id?: string; is_closed?: boolean; is_current?: boolean }
 type Enrollment = {
@@ -10,12 +10,14 @@ type Enrollment = {
   school_year_id: string
   students: { first_name: string | null; last_name: string | null } | null
 }
+type ClassPeriodClosure = { class_id: string; period_id: string; school_year_id: string }
 
-export function ReportCardGenerator({ years, periods, classes, enrollments }: {
+export function ReportCardGenerator({ years, periods, classes, enrollments, closures }: {
   years: Option[]
   periods: Option[]
   classes: Option[]
   enrollments: Enrollment[]
+  closures: ClassPeriodClosure[]
 }) {
   const initialYear = years.find((year) => year.is_current)?.id ?? years[0]?.id ?? ''
   const [yearId, setYearId] = useState(initialYear)
@@ -38,13 +40,14 @@ export function ReportCardGenerator({ years, periods, classes, enrollments }: {
   }
   function changeClass(value: string) { setClassId(value); setSelected([]) }
   const allSelected = students.length > 0 && students.every((row) => selected.includes(row.student_id))
+  const selectedPeriodClosed = closures.some((row) => row.class_id === classId && row.period_id === periodId)
 
   return <section className="card" style={{ marginBottom: 20 }}>
     <h2 style={{ marginTop: 0 }}>Générer les bulletins</h2>
     <form action={generateReportCards}>
       <div className="grid grid-2">
         <label className="field"><span className="label">Année scolaire</span><select className="select" name="schoolYearId" required value={yearId} onChange={(e) => changeYear(e.target.value)}><option value="">Sélectionner</option>{years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
-        <label className="field"><span className="label">Période</span><select className="select" name="periodId" required value={periodId} onChange={(e) => setPeriodId(e.target.value)}><option value="">Sélectionner</option>{availablePeriods.map((p) => <option key={p.id} value={p.id}>{p.name}{p.is_closed ? ' — clôturée' : ''}</option>)}</select></label>
+        <label className="field"><span className="label">Période</span><select className="select" name="periodId" required value={periodId} onChange={(e) => setPeriodId(e.target.value)}><option value="">Sélectionner</option>{availablePeriods.map((p) => { const classClosed = closures.some((row) => row.class_id === classId && row.period_id === p.id); return <option key={p.id} value={p.id}>{p.name}{classClosed ? ' — clôturée pour cette classe' : p.is_closed ? ' — clôturée' : ''}</option> })}</select></label>
         <label className="field"><span className="label">Classe</span><select className="select" name="classId" value={classId} onChange={(e) => changeClass(e.target.value)} required><option value="">Sélectionner une classe</option>{availableClasses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       </div>
       <div className="field" style={{ margin: '12px 0 16px' }}>
@@ -56,7 +59,12 @@ export function ReportCardGenerator({ years, periods, classes, enrollments }: {
           </> : <p className="empty">Aucun élève inscrit dans cette classe pour cette année.</p>}
         </div>
       </div>
-      <button className="button button-primary" type="submit" disabled={!classId || !periodId || selected.length === 0}>Générer les bulletins sélectionnés ({selected.length})</button>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <button className="button button-primary" type="submit" disabled={!classId || !periodId || selected.length === 0 || selectedPeriodClosed}>Générer les bulletins sélectionnés ({selected.length})</button>
+        {selectedPeriodClosed
+          ? <span className="badge">Trimestre clôturé pour cette classe</span>
+          : <button className="button button-secondary" type="submit" formAction={closeClassPeriod} disabled={!classId || !periodId || students.length === 0}>Clôturer le trimestre et calculer les classements</button>}
+      </div>
     </form>
   </section>
 }
