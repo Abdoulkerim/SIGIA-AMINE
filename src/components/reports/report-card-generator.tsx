@@ -8,7 +8,8 @@ type Enrollment = {
   student_id: string
   class_id: string
   school_year_id: string
-  students: { first_name: string | null; last_name: string | null } | null
+  first_name: string | null
+  last_name: string | null
 }
 type ClassPeriodClosure = { class_id: string; period_id: string; school_year_id: string }
 
@@ -32,7 +33,7 @@ export function ReportCardGenerator({ years, periods, classes, enrollments, clos
     enrollments.filter((row) => row.school_year_id === yearId && row.class_id === classId).forEach((row) => {
       if (!unique.has(row.student_id)) unique.set(row.student_id, row)
     })
-    return [...unique.values()].sort((a, b) => `${a.students?.last_name ?? ''} ${a.students?.first_name ?? ''}`.localeCompare(`${b.students?.last_name ?? ''} ${b.students?.first_name ?? ''}`))
+    return [...unique.values()].sort((a, b) => `${a.last_name ?? ''} ${a.first_name ?? ''}`.localeCompare(`${b.last_name ?? ''} ${b.first_name ?? ''}`))
   }, [enrollments, yearId, classId])
 
   function changeYear(value: string) {
@@ -55,8 +56,8 @@ export function ReportCardGenerator({ years, periods, classes, enrollments, clos
         <div style={{ maxHeight: 280, overflowY: 'auto', border: '1px solid var(--border, #d8e0eb)', borderRadius: 10, padding: 12 }}>
           {!classId ? <p className="empty">Choisissez une classe pour afficher ses élèves.</p> : students.length ? <>
             <label style={{ display: 'flex', gap: 8, padding: '6px 0', fontWeight: 700 }}><input type="checkbox" checked={allSelected} onChange={() => setSelected(allSelected ? [] : students.map((row) => row.student_id))} />Tout sélectionner</label>
-            {students.map((row) => <label key={row.student_id} style={{ display: 'flex', gap: 8, padding: '6px 0' }}><input type="checkbox" name="studentIds" value={row.student_id} checked={selected.includes(row.student_id)} onChange={(e) => setSelected(e.target.checked ? [...selected, row.student_id] : selected.filter((id) => id !== row.student_id))} />{`${row.students?.last_name ?? ''} ${row.students?.first_name ?? ''}`.trim()}</label>)}
-          </> : <p className="empty">Aucun élève inscrit dans cette classe pour cette année.</p>}
+            {students.map((row) => <label key={row.student_id} style={{ display: 'flex', gap: 8, padding: '6px 0' }}><input type="checkbox" name="studentIds" value={row.student_id} checked={selected.includes(row.student_id)} onChange={(e) => setSelected(e.target.checked ? [...selected, row.student_id] : selected.filter((id) => id !== row.student_id))} />{`${row.last_name ?? ''} ${row.first_name ?? ''}`.trim()}</label>)}
+          </> : <p className="empty">Aucune inscription finalisée visible dans cette classe pour cette année. Vérifiez l’année, la classe et le statut de l’inscription.</p>}
         </div>
       </div>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

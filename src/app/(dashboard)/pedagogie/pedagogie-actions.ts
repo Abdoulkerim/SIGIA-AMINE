@@ -430,12 +430,14 @@ export async function generateReportCards(formData: FormData) {
   const schoolId = context?.profile.school_id
   if (!schoolId) redirect(errUrl('/pedagogie/bulletins', 'Contexte scolaire introuvable.'))
   const studentIds = [...new Set(parsed.data.studentIds)]
-  const { data: enrollments, error: enrollmentError } = await supabase.from('enrollments').select('student_id').eq('school_id', schoolId).eq('school_year_id', parsed.data.schoolYearId).eq('class_id', parsed.data.classId).eq('status', 'enrolled').in('student_id', studentIds)
+  const { data: roster, error: enrollmentError } = await (supabase as any).rpc('get_report_card_enrollments', { p_school_year_ids: [parsed.data.schoolYearId] })
   if (enrollmentError) redirect(errUrl('/pedagogie/bulletins', enrollmentError.message))
+  const eligible = new Set((roster ?? [])
+    .filter((row: any) => row.school_year_id === parsed.data.schoolYearId && row.class_id === parsed.data.classId)
+    .map((row: any) => row.student_id))
   const { data: closure, error: closureError } = await (supabase as any).from('class_period_closures').select('id').eq('school_id', schoolId).eq('class_id', parsed.data.classId).eq('period_id', parsed.data.periodId).maybeSingle()
   if (closureError) redirect(errUrl('/pedagogie/bulletins', closureError.message))
   if (closure) redirect(errUrl('/pedagogie/bulletins', 'Cette classe est déjà clôturée pour cette période. Ses bulletins et classements sont figés.'))
-  const eligible = new Set((enrollments ?? []).map((row) => row.student_id))
   if (eligible.size !== studentIds.length) redirect(errUrl('/pedagogie/bulletins', 'La sélection contient un élève qui n’est pas inscrit dans cette classe pour cette année.'))
 
   let generated = 0

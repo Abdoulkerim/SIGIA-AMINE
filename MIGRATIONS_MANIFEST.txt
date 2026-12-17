@@ -78,3 +78,4 @@
 061 | 20261215140000_enrollment_list_order_index.sql | Accelere le tri de la liste des inscriptions par etablissement et date.
 062 | 20261215144955_change_student_class_from_dossier.sql | Permet aux responsables des dossiers eleves de changer la classe depuis le dossier eleve.
 063 | 20261217103000_close_academic_period_per_class_and_rank_bulletins.sql | Cloture une periode par classe, genere ses bulletins et calcule les rangs de classe et par matiere.
+064 | 20261217110000_fix_report_card_student_roster_visibility.sql | Charge les inscriptions finalisees autorisees dans le generateur de bulletins avec validation de l'ecole et du cycle scolaire.

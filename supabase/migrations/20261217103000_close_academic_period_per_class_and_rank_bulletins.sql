@@ -288,4 +288,6 @@ $$;
 revoke all on function public.publish_report_card(uuid) from public, anon;
 grant execute on function public.publish_report_card(uuid) to authenticated;
 
+notify pgrst, 'reload schema';
+
 commit;
