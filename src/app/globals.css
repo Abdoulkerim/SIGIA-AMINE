@@ -531,9 +531,12 @@ tr:last-child td { border-bottom: 0; }
 .report-card-table tfoot th, .report-card-table tfoot td { padding: 10px 8px; color: #173b62; background: #eaf3f5; border: 1px solid #7890a9; font-size: 10px; }
 .report-card-table .report-card-empty { padding: 24px; color: #65788c; text-align: center; }
 .report-card-primary-table { table-layout: fixed; }
-.report-card-primary-table th:nth-child(1), .report-card-primary-table th:nth-child(3) { width: 34%; }
-.report-card-primary-table th:nth-child(2), .report-card-primary-table th:nth-child(4) { width: 16%; text-align: center; }
-.report-card-primary-table td:nth-child(2), .report-card-primary-table td:nth-child(4) { color: #0b625d; font-weight: 700; text-align: center; white-space: nowrap; }
+.report-card-primary-table thead th { color: #fff; background: #0f766e; }
+.report-card-primary-table thead tr:first-child th { text-align: center; letter-spacing: .08em; }
+.report-card-primary-table th:nth-child(3n + 1) { width: 22%; }
+.report-card-primary-table th:nth-child(3n + 2), .report-card-primary-table th:nth-child(3n) { width: 11.33%; text-align: center; }
+.report-card-primary-table td:nth-child(3n + 2) { color: #0b625d; font-weight: 700; text-align: center; white-space: nowrap; }
+.report-card-primary-table td:nth-child(3n) { color: #173b62; font-weight: 700; text-align: center; white-space: nowrap; }
 .report-card-primary-table tbody tr:nth-child(even) { background: #f1f7f6; }
 .report-card-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 28px 0; }
 .report-card-results > div { display: grid; align-content: center; gap: 7px; min-height: 70px; padding: 12px 14px; border: 1px solid #dfe7ef; border-radius: 11px; }
@@ -577,7 +580,7 @@ tr:last-child td { border-bottom: 0; }
   @page { size: A4 portrait; margin: 7mm; }
   .report-card-page, .report-card-page * { visibility: visible !important; }
   .report-card-page { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
-  .report-card-paper { box-sizing: border-box; width: 100%; max-width: none !important; height: 140mm; margin: 0 0 3mm !important; padding: 0 4mm 2mm; overflow: hidden; border: 1px solid #9aabbc !important; border-radius: 3mm !important; box-shadow: none !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .report-card-paper { box-sizing: border-box; width: 100%; max-width: none !important; height: auto; min-height: 136mm; margin: 0 0 2mm !important; padding: 0 4mm 1mm; overflow: visible; border: 1px solid #9aabbc !important; border-radius: 3mm !important; box-shadow: none !important; break-inside: avoid; page-break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .report-card-partner { margin-bottom: 0 !important; border-top: 2px solid #0e8277 !important; }
   .report-card-header { padding: 3mm 0 0; }
   .report-card-brand { grid-template-columns: 15mm minmax(0, 1fr) auto; gap: 3mm; }
@@ -593,33 +596,33 @@ tr:last-child td { border-bottom: 0; }
   .report-card-period { min-width: 30mm; gap: 1mm; padding: 2mm 3mm; border-radius: 2mm; }
   .report-card-period strong { font-size: 9pt; }
   .report-card-period span { font-size: 7pt; }
-  .report-card-student { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm; padding: 2.5mm 0; }
+  .report-card-student { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1mm 2mm; padding: 1.5mm 0; }
   .report-card-student span, .report-card-results span { font-size: 6pt; }
   .report-card-student strong { font-size: 7.5pt; }
   .report-card-student-name strong { font-size: 10pt; }
-  .report-card-table { width: 100%; margin: 2mm 0 0; font-size: 7pt; }
+  .report-card-table { width: 100%; margin: 1mm 0 0; font-size: 7pt; }
   .report-card-table th { padding: 1.2mm 1.5mm; font-size: 6pt; }
   .report-card-table td { padding: 1mm 1.5mm; }
-  .report-card-primary-table { font-size: 7.5pt; }
-  .report-card-primary-table th { padding: 1.5mm; background: #0f766e; }
-  .report-card-primary-table td { padding: 1.5mm; }
+  .report-card-primary-table { font-size: 6.7pt; }
+  .report-card-primary-table th { padding: 1mm 1.2mm; }
+  .report-card-primary-table td { padding: 1mm 1.2mm; }
   .report-card-table td small { margin-top: 0; font-size: 6pt; }
   .report-card-table tfoot th, .report-card-table tfoot td { padding: 1mm 1.5mm; font-size: 6pt; }
-  .report-card-results { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5mm; margin: 2mm 0 0; }
-  .report-card-results > div { gap: 1mm; min-height: 12mm; padding: 1.5mm 2mm; border-radius: 1.5mm; }
+  .report-card-results { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1mm; margin: 1.5mm 0 0; }
+  .report-card-results > div { gap: .5mm; min-height: 9mm; padding: 1mm 1.5mm; border-radius: 1.5mm; }
   .report-card-results strong { font-size: 8pt; }
-  .report-card-results .report-card-average { grid-row: auto; min-height: 12mm; }
+  .report-card-results .report-card-average { grid-row: auto; min-height: 9mm; }
   .report-card-results .report-card-average strong { font-size: 14pt; }
   .report-card-results .report-card-average small { font-size: 7pt; }
   .report-card-results .report-card-average em { font-size: 7pt; }
   .report-card-results .report-card-decision strong { font-size: 9pt; }
   .report-card-observation { margin: 2mm 0 0; padding: 1.5mm 2mm; }
   .report-card-observation p { margin-top: 1mm; font-size: 7pt; }
-  .report-card-signatures { gap: 3mm; margin: 3mm 0 0; }
-  .report-card-signatures > div { gap: 1mm; min-height: 12mm; font-size: 6.5pt; }
+  .report-card-signatures { gap: 2mm; margin: 2mm 0 0; }
+  .report-card-signatures > div { gap: .5mm; min-height: 9mm; font-size: 6.5pt; }
   .report-card-signatures strong { font-size: 7pt; }
   .report-card-signatures b { font-size: 8pt; }
-  .report-card-footer-note { margin-top: 1.5mm; padding: 1mm; font-size: 6pt; }
+  .report-card-footer-note { margin-top: 1mm; padding: .5mm; font-size: 6pt; }
   .report-card-table thead { display: table-header-group; }
   .report-card-table tr, .report-card-results, .report-card-signatures { break-inside: avoid; page-break-inside: avoid; }
   .report-card-student, .report-card-header, .report-card-results, .report-card-observation, .report-card-signatures { break-inside: avoid; page-break-inside: avoid; }
