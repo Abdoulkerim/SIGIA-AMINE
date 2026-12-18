@@ -76,13 +76,22 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
 
   if (error || !report) return <main className="page"><p className="error">Bulletin introuvable.</p></main>
 
-  const [{ data: school }, { data: schoolSettings }, { data: items }, { data: classClosure }, { data: classCards }] = await Promise.all([
+  const [{ data: school }, { data: schoolSettings }, { data: items }, { data: classClosure }, { data: classCards }, { data: classPeers }] = await Promise.all([
     supabase.from('schools').select('name,short_name,legal_name,address,city,country,phone,email,logo_url').eq('id', report.school_id).maybeSingle(),
     supabase.from('school_settings').select('settings').eq('school_id', report.school_id).maybeSingle(),
     supabase.from('report_card_items').select('id,average,coefficient,rank,teacher_comment,subjects(name,code)').eq('report_card_id', id),
     (supabase as any).from('class_period_closures').select('id').eq('class_id', report.class_id).eq('period_id', report.period_id).maybeSingle(),
     supabase.from('report_cards').select('general_average').eq('school_id', report.school_id).eq('class_id', report.class_id).eq('school_year_id', report.school_year_id).eq('period_id', report.period_id).not('general_average', 'is', null),
+    supabase.from('report_cards').select('id,student_id').eq('school_id', report.school_id).eq('class_id', report.class_id).eq('school_year_id', report.school_year_id).eq('period_id', report.period_id).order('student_id'),
   ])
+
+  const peerRows = classPeers ?? []
+  const currentPairIndex = peerRows.findIndex((peer: any) => peer.id === id)
+  const partnerIndex = currentPairIndex % 2 === 0 ? currentPairIndex + 1 : currentPairIndex - 1
+  const partnerId = currentPairIndex >= 0 ? peerRows[partnerIndex]?.id : null
+  const { data: partnerReport } = partnerId ? await supabase.from('report_cards').select('id,general_average,rank,decision,students!report_cards_student_id_fkey(first_name,last_name,student_number)').eq('id', partnerId).eq('school_id', report.school_id).maybeSingle() : { data: null }
+  const { data: partnerItems } = partnerId ? await supabase.from('report_card_items').select('id,average,coefficient,rank,subjects(name)').eq('report_card_id', partnerId) : { data: [] }
+  const partnerStudent = Array.isArray(partnerReport?.students) ? partnerReport.students[0] : partnerReport?.students
 
   const student = report.students
   const classTeacher = report.classes?.employees
@@ -119,8 +128,8 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
         <header className="report-card-header">
           <div className="report-card-brand">
             <img src={logo} alt={`Logo ${schoolName}`} />
-            <div><p className="report-card-eyebrow">{cycle ? `Cycle ${cycle} · ` : ''}Complexe scolaire</p><h1>{schoolName}</h1><p className="report-card-motto">{motto}</p></div>
-            <div className="report-card-school-contact">{school?.address ? <span>{school.address}</span> : null}{school?.city || school?.country ? <span>{[school.city, school.country].filter(Boolean).join(', ')}</span> : null}{school?.phone ? <span>{school.phone}</span> : null}{school?.email ? <span>{school.email}</span> : null}</div>
+            <div><p className="report-card-eyebrow">Cycle : {cycle ?? 'Primaire'}</p><h1>{schoolName}</h1><p className="report-card-motto">{motto}</p></div>
+            <div className="report-card-school-contact">{school?.address ? <span>{school.address}</span> : null}{school?.city ? <span>{school.city}</span> : null}{school?.country ? <span>{school.country}</span> : null}{school?.country?.toLocaleLowerCase('fr').includes('burkina') ? <span className="report-card-national-motto">La Patrie ou la mort, nous vaincrons !</span> : null}{school?.phone ? <span>{school.phone}</span> : null}{school?.email ? <span>{school.email}</span> : null}</div>
           </div>
           <div className="report-card-title-row"><div><p>Résultats scolaires</p><h2>BULLETIN DE NOTES</h2></div><div className="report-card-period"><strong>{periodLabel(report.academic_periods?.name)}</strong><span>Année scolaire {report.school_years?.name ?? '—'}</span></div></div>
         </header>
@@ -154,9 +163,17 @@ export default async function ReportCardDetailPage({ params, searchParams }: {
         </section>
 
         {report.overall_observation ? <section className="report-card-observation"><span>Observation générale</span><p>{report.overall_observation}</p></section> : null}
-        <footer className="report-card-signatures"><div><span>Kombissiri le {issueDate}</span><strong>Le Professeur</strong><b>{classTeacher ? `${classTeacher.last_name} ${classTeacher.first_name}` : 'À renseigner'}</b><i>Signature</i></div><div><span>Kombissiri le {issueDate}</span><strong>Le parent / tuteur</strong><i>Signature</i></div><div><span>Visa et cachet</span><strong>Le Directeur des Études</strong><b>Séni ILBOUDO</b><i>Signature et cachet</i></div></footer>
+        <footer className="report-card-signatures"><div><span>Kombissiri le {issueDate}</span><strong>Le Professeur</strong><b>{classTeacher ? `${classTeacher.last_name} ${classTeacher.first_name}` : 'À renseigner'}</b></div><div><strong>Le parent / tuteur</strong></div><div><strong>Le Directeur des Études</strong><b>Séni ILBOUDO</b></div></footer>
         <div className="report-card-footer-note">Document {report.status === 'published' ? 'officiel' : 'provisoire — brouillon'} · {school?.short_name || schoolName}</div>
       </article>
+
+      {partnerReport ? <article className="report-card-paper report-card-partner">
+        <header className="report-card-header"><div className="report-card-brand"><img src={logo} alt="" /><div><p className="report-card-eyebrow">Cycle : {cycle ?? 'Primaire'}</p><h1>{schoolName}</h1><p className="report-card-motto">{motto}</p></div><div className="report-card-school-contact">{school?.country ? <span>{school.country}</span> : null}</div></div><div className="report-card-title-row"><div><p>Résultats scolaires</p><h2>BULLETIN DE NOTES</h2></div><div className="report-card-period"><strong>{periodLabel(report.academic_periods?.name)}</strong><span>{report.school_years?.name}</span></div></div></header>
+        <section className="report-card-student"><div className="report-card-student-name"><span>Élève</span><strong>{partnerStudent?.last_name} {partnerStudent?.first_name}</strong></div><div><span>Matricule</span><strong>{partnerStudent?.student_number ?? '—'}</strong></div><div><span>Classe</span><strong>{report.classes?.name ?? '—'}</strong></div></section>
+        <table className="report-card-table"><thead><tr><th>Matières</th><th>Moyenne / 20</th><th>Coef.</th><th>Rang</th><th>Appréciation</th></tr></thead><tbody>{(partnerItems ?? []).map((item: any) => <tr key={item.id}><td><strong>{item.subjects?.name ?? '—'}</strong></td><td>{number(item.average)}</td><td>{number(item.coefficient)}</td><td>{ordinal(item.rank)}</td><td>{appreciation(item.average)}</td></tr>)}</tbody></table>
+        <section className="report-card-results"><div className="report-card-average"><span>Moyenne générale</span><strong>{number(partnerReport.general_average)} <small>/ 20</small></strong><em>{appreciation(partnerReport.general_average)}</em></div><div><span>Rang de l’élève</span><strong>{ordinal(partnerReport.rank)} sur {classAverages.length}</strong></div><div className="report-card-decision"><span>Décision</span><strong>{partnerReport.decision ?? (Number(partnerReport.general_average) >= 10 ? 'Admis(e)' : 'Échoué')}</strong></div></section>
+        <footer className="report-card-signatures"><div><span>Kombissiri le {issueDate}</span><strong>Le Professeur</strong><b>{classTeacher ? `${classTeacher.last_name} ${classTeacher.first_name}` : 'À renseigner'}</b></div><div><strong>Le parent / tuteur</strong></div><div><strong>Le Directeur des Études</strong><b>Séni ILBOUDO</b></div></footer><div className="report-card-footer-note">Document {report.status === 'published' ? 'officiel' : 'provisoire — brouillon'} · {school?.short_name || schoolName}</div>
+      </article> : null}
 
       <section className="card report-card-controls no-print">
         <p>Le brouillon peut être vérifié et recalculé avant la clôture. La publication du bulletin reste réservée à une période clôturée.</p>
