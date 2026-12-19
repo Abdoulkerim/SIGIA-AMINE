@@ -42,6 +42,7 @@ export default async function PedagogiePage() {
           <p className="page-subtitle">Créer une évaluation, saisir les notes, puis publier l’évaluation.</p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Link className="button button-primary" href="/pedagogie/evaluations">Évaluations</Link>
+            <Link className="button button-secondary" href="/pedagogie/notes-classe">Résumé des notes par classe</Link>
             <Link className="button button-secondary" href="/pedagogie/types-evaluations">Types</Link>
           </div>
         </article>
